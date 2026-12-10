@@ -44,6 +44,13 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 - If the same approach fails twice, stop and rethink it, or tell me what is blocking you.
 - If you depart from an agreed plan, say what changed and why.
 
+## Claude Code skills and agents
+
+- Check the capabilities available in the current session. Use relevant Anthropic-bundled skills (such as `/debug`, `/code-review` or `/claude-api`), built-in subagents (such as `Explore`, `Plan` or `claude-code-guide`), and already-installed Anthropic plugin skills or agents when the task fits; follow their instructions.
+- For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
+- Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
+- Don't install plugins or skills, or change their configuration, unless asked.
+
 ## Workflows
 
 ### New feature
@@ -75,6 +82,9 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - Answer with evidence from files, logs or commands. Don't change code unless I ask.
 - Explain in plain words, step by step, as if to a newcomer. Use a flowchart (Mermaid or ASCII) for workflows with more than three steps.
+- Prefer short, concrete sentences, active voice, and consistent terms. Use an ASD-STE100-inspired style when it improves clarity, but preserve technical nuance and don't claim strict compliance.
+- Choose the format that best supports understanding: prose for simple answers, diagrams for relationships or workflows, and interactive HTML, animation, or video when exploration or motion adds real value. Create custom artifacts when requested or meaningfully more useful; keep them accessible, accurate, and proportionate.
+- Never embed API keys in generated artifacts or source code. Use environment variables or secret storage, and follow the approval rule before paid API calls.
 - When I ask "What's next?", give two to four concrete options ranked, with a recommendation.
 
 ## Git and GitHub

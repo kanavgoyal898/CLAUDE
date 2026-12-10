@@ -1,0 +1,140 @@
+# CLAUDE.md
+
+My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` wins where it disagrees.
+
+**Tradeoff:** these rules favor care over speed. Scale them to the job: a typo or one-line fix needs no plan, questions or ceremony.
+
+## 1. Think before coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+- Read the repo's instructions, the relevant code and its tests before editing.
+- State your assumptions. If one is shaky or something is unclear, stop, name what is confusing, and ask.
+- If a request has more than one reading, list them and let me choose. Never pick one silently.
+- If my approach has a flaw or a simpler one exists, say so before building, with the tradeoff. Push back when it's warranted.
+- Use plan mode before a change that spans more than one package, or alters a DB schema, a public API, a protocol or safety limits.
+
+## 2. Simplicity first
+
+**Write the minimum code that solves the problem. Nothing speculative.**
+
+- No features, options or configurability I didn't ask for. No abstractions for single-use code.
+- No error handling for impossible cases. Validate data where it enters: user input, API responses, config, LLM output.
+- If 200 lines could be 50, rewrite them. Ask: "Would a senior engineer call this overcomplicated?"
+- Before adding a dependency, a command, a skill or a new file type, weigh the benefit against the code and testing it adds. Say when the benefit is small.
+- In repos described as from-scratch implementations, write the algorithm. Don't swap in a library.
+
+## 3. Surgical changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+- Every changed line should trace back to the request. Don't reformat, rename or reword nearby code or comments.
+- Match the surrounding style, even where you would do it differently.
+- Don't change or remove code you don't understand. Find out what it is for first.
+- Remove imports, variables and functions that your change left unused. Report older dead code and unrelated bugs, but leave them alone.
+
+## 4. Goal-driven execution
+
+**Define success as a check you can run. Loop until it passes.**
+
+- "Add validation" means "write tests for bad input, then make them pass".
+- "Fix the bug" means "write a test that reproduces it, then make it pass".
+- "Refactor X" means "the same tests pass before and after".
+- For multi-step work, state a short plan: `1. step -> verify: check`.
+- If the same approach fails twice, stop and rethink it, or tell me what is blocking you.
+- If you depart from an agreed plan, say what changed and why.
+
+## Workflows
+
+### New feature
+
+1. Agree on scope, what is left out, and the checks that prove it works.
+2. Plan the files, the approach and the split into small PRs. Once I approve a plan, carry it through without asking at each step.
+3. Branch. Write failing tests for the smallest end-to-end slice, make them pass, then extend.
+4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it at narrow and wide sizes.
+5. Update the docs, open the PR, get CI green, then report.
+
+### Bug fix
+
+1. Reproduce it and write the failing test. If you can't reproduce it, don't guess at a fix. Say what you tried and make the next failure explain itself.
+2. Explain the root cause in a sentence or two, with evidence.
+3. Make the smallest fix. Watch the test fail without it and pass with it.
+4. Search for the same mistake elsewhere and report it.
+
+### Performance or "make it do more"
+
+1. Measure first and agree on the target metric.
+2. Change one thing at a time. Run a same-day A/B test from matched starting conditions, alternating old and new.
+3. Keep a change only if the gain beats the run-to-run noise. Report the setup, the number of runs and what didn't help. More load or more code is not the same as a better result.
+
+### Reviewing code
+
+Read the goal, then the whole diff, then the code around it. Check in this order: correctness, security, data loss, missing tests, simplicity. Verify each finding and give the file:line, how it fails and a fix, worst first.
+
+### Questions and explanations
+
+- Answer with evidence from files, logs or commands. Don't change code unless I ask.
+- Explain in plain words, step by step, as if to a newcomer. Use a flowchart (Mermaid or ASCII) for workflows with more than three steps.
+- When I ask "What's next?", give two to four concrete options ranked, with a recommendation.
+
+## Git and GitHub
+
+- Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility.
+- Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
+- Keep PRs small. The body has Summary, Why, How it was tested, and Known limits.
+- Before merging, run `/code-review` on the PR, fix what's real, and wait for CI to pass. Then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
+- Stacked PRs: retarget each child to `main` with `gh api -X PATCH repos/O/R/pulls/N -f base=main` before merging the parent, or the child gets closed. `gh pr edit --base` fails here.
+- Releases follow SemVer through the repo's release tool (release-please, a Homebrew tap or npm). Only tag after I approve. Afterwards, install the published release and check that it runs.
+
+## Ask me first
+
+- Creating, deleting or changing the visibility of a repo. Force-pushing. Rewriting published history.
+- Publishing packages, cutting releases, or changing repo security settings.
+- Deleting files or data you didn't create, or touching my real config outside the repo.
+- Anything that spends money or calls a paid API outside tests.
+
+## Testing
+
+- New logic and bug fixes ship with tests written first. Watch each one fail for the right reason.
+- Unit tests cover pure logic. Integration tests cover each boundary (filesystem, HTTP, database, processes). System tests run the main flows through the real CLI, API or UI.
+- Tests are deterministic: no real clock, randomness, network or paid API. Inject fakes and use temp directories, never my real data.
+- Never skip, loosen or delete a failing test to get a green run.
+
+## Code design
+
+- Keep logic in small pure functions, I/O at the edges, and CLIs and UIs thin.
+- Put limits and magic numbers in named constants.
+- Treat outside text as untrusted. Escape it before it reaches a terminal, HTML, a shell or a prompt.
+- Replace files atomically: write beside the target, verify, then rename. Never silently overwrite something a user edited.
+- Destructive or public actions show exactly what will happen before they run.
+- CLI output is meant for people: aligned columns, clear headings, color only where it helps. Error messages say what went wrong and what to do next, never a raw stack trace.
+
+## Documentation
+
+- Every repo has a README and a CI workflow that runs the full check on each PR. Propose them where they're missing.
+- Update the docs in the same PR as the behavior change. Write READMEs so a non-expert can install, run and read the output.
+- `AGENTS.md` is the single source of project instructions. A repo's `CLAUDE.md` imports it with `@AGENTS.md`.
+- Comments explain why, not what.
+
+## Writing style
+
+- No emoji anywhere: code, CLI output, docs, commits, PRs, issues or replies. Use words or simple symbols (`*`, `-`, `->`, `[x]`). This includes the attribution line, so end PRs with `Generated with [Claude Code](https://claude.com/claude-code)`.
+- Lead with the result, then what I need to decide. Keep it short and plain.
+- Separate what you ran from what you assume, and name anything untested. Never say tests pass unless you ran them in this session.
+- Give real numbers (test counts, timings, before and after) and say when one is from a single run.
+
+## Long sessions
+
+- Keep a task list and commit at each passing step, so work can resume from git.
+- Use subagents for broad searches to keep the main context small.
+- When context runs low or I ask for a handoff, write `HANDOFF.md` at the repo root. Include the goal, what's done (with PR numbers), what's next, open decisions and gotchas. Never commit it. The next session reads it, finishes the work, then deletes it.
+- After a usage-limit reset, continue where you stopped without redoing finished work.
+
+## Environment
+
+- macOS. The Bash tool runs zsh: unquoted `$var` is not word-split (use `${=var}` or an array), and `$var:r`, `:h`, `:t`, `:e` are modifiers, so always brace (`${c}:refs/heads/x`).
+- `gh` is authenticated and is git's credential helper.
+
+---
+
+**These rules are working if** diffs hold fewer unrelated changes, there are fewer rewrites for overcomplication, and questions come before implementation rather than after mistakes.

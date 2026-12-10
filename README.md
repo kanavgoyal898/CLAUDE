@@ -40,3 +40,12 @@ Keep the clone at `~/Desktop/CLAUDE`. If you move or delete it, the link breaks 
 ## Credits
 
 The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
+
+## Checks
+
+CI runs `scripts/check.sh` on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+
+```sh
+tests/check_test.sh
+scripts/check.sh
+```

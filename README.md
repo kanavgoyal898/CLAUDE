@@ -1,5 +1,7 @@
 # CLAUDE
 
+![Claude](image.png)
+
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
 ## What's in CLAUDE.md
@@ -7,6 +9,7 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
@@ -19,17 +22,18 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 
 ## Install
 
-Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. The repo is private, so cloning needs `gh auth login` first.
+Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. The repo is private, so cloning needs `gh auth login` first. Run these commands from the parent directory where you want the clone; it can be anywhere.
 
 ```sh
-git clone https://github.com/kanavgoyal898/CLAUDE.git ~/Desktop/CLAUDE
+REPO_DIR="$(pwd)/CLAUDE"
+git clone https://github.com/kanavgoyal898/CLAUDE.git "$REPO_DIR"
 mkdir -p ~/.claude
 mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak 2>/dev/null  # back up any existing file
-ln -s ~/Desktop/CLAUDE/CLAUDE.md ~/.claude/CLAUDE.md
-ls -l ~/.claude/CLAUDE.md  # should show -> ~/Desktop/CLAUDE/CLAUDE.md
+ln -s "$REPO_DIR/CLAUDE.md" ~/.claude/CLAUDE.md
+ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 ```
 
-Keep the clone at `~/Desktop/CLAUDE`. If you move or delete it, the link breaks without any warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
+If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
 ## Editing
 

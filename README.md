@@ -19,14 +19,17 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 
 ## Install
 
-Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere:
+Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. The repo is private, so cloning needs `gh auth login` first.
 
 ```sh
 git clone https://github.com/kanavgoyal898/CLAUDE.git ~/Desktop/CLAUDE
+mkdir -p ~/.claude
+mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak 2>/dev/null  # back up any existing file
 ln -s ~/Desktop/CLAUDE/CLAUDE.md ~/.claude/CLAUDE.md
+ls -l ~/.claude/CLAUDE.md  # should show -> ~/Desktop/CLAUDE/CLAUDE.md
 ```
 
-If `~/.claude/CLAUDE.md` already exists, back it up first. `ln -s` will not overwrite it.
+Keep the clone at `~/Desktop/CLAUDE`. If you move or delete it, the link breaks without any warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
 ## Editing
 
@@ -36,4 +39,4 @@ If `~/.claude/CLAUDE.md` already exists, back it up first. `ln -s` will not over
 
 ## Credits
 
-The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
+The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.

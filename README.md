@@ -1,0 +1,39 @@
+# CLAUDE
+
+My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
+
+## What's in CLAUDE.md
+
+| Section | What it covers |
+| --- | --- |
+| 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
+| Workflows | New feature, bug fix, performance, code review, questions and explanations |
+| Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
+| Ask me first | Actions that need explicit approval |
+| Testing | Test-first, unit / integration / system scope, deterministic tests |
+| Code design | Pure core, thin edges, untrusted input, atomic writes, readable CLI output |
+| Documentation | README and CI in every repo, `AGENTS.md` as the source of project instructions |
+| Writing style | No emoji, results first, real numbers, no unverified claims |
+| Long sessions | Task lists, subagents, `HANDOFF.md` between sessions |
+| Environment | macOS and zsh gotchas, `gh` setup |
+
+## Install
+
+Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere:
+
+```sh
+git clone https://github.com/kanavgoyal898/CLAUDE.git ~/Desktop/CLAUDE
+ln -s ~/Desktop/CLAUDE/CLAUDE.md ~/.claude/CLAUDE.md
+```
+
+If `~/.claude/CLAUDE.md` already exists, back it up first. `ln -s` will not overwrite it.
+
+## Editing
+
+- Keep `CLAUDE.md` under 200 lines, because the whole file loads into every session.
+- Update an existing line before adding a new one.
+- Put rules that apply to only one project in that repo's `AGENTS.md`, not here.
+
+## Credits
+
+The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT), which draws on Andrej Karpathy's observations about common LLM coding mistakes.

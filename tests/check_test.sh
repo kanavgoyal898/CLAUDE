@@ -10,12 +10,13 @@ fail() { echo "FAIL $1"; failures=$((failures + 1)); }
 # Run check.sh in a fresh repo after a setup function, and compare its exit code and output.
 expect() {
   local want=$1 name=$2 setup=$3 pattern=${4:-}
-  local dir out got=0 rc
+  local dir out got=0 rc setup_out
   # A failed step must stop here: otherwise setup would run in the caller's directory
   # and could overwrite the real CLAUDE.md.
   dir=$(mktemp -d) && [ -d "$dir" ] || { fail "$name: mktemp failed"; return; }
   # set -e is ignored inside an if condition, so read the subshell's status afterwards.
-  (
+  setup_out=$(
+    exec 2>&1
     set -e
     cd "$dir"
     git init -q
@@ -24,10 +25,10 @@ expect() {
     printf 'line\n' > CLAUDE.md
     $setup
     git add -A
-  ) > /dev/null 2>&1
+  )
   rc=$?
   if [ "$rc" -ne 0 ]; then
-    fail "$name: setup failed"; rm -rf "$dir"; return
+    fail "$name: setup failed"; echo "$setup_out" | sed 's/^/  /'; rm -rf "$dir"; return
   fi
   out=$("$dir/scripts/check.sh" 2>&1) || got=$?
   if [ "$got" -ne "$want" ]; then
@@ -59,6 +60,10 @@ dollar_emoji()     { printf '\xf0\x9f\x9a\x80\n' > 'c$d.txt'; }
 two_emoji_lines()  { printf 'a\nb\n\xf0\x9f\x9a\x80\n\xe2\x8f\xb0\n' > a.md; }
 # "hi " then a rocket (surrogate pair D83D DE80), little-endian with a byte order mark.
 utf16_emoji()      { printf '\xff\xfeh\0i\0 \0\x3d\xd8\x80\xde\n\0' > u.txt; }
+# The same text in UTF-32 little-endian: its mark FF FE 00 00 begins like UTF-16's.
+utf32_emoji()      { printf '\xff\xfe\0\0h\0\0\0\x80\xf6\x01\0\n\0\0\0' > u.txt; }
+# Binary data that starts like a UTF-16 mark: U+0001, then bytes that would decode to a rocket.
+bom_binary()       { printf '\xff\xfe\x01\0\x3d\xd8\x80\xde' > data.bin; }
 symlink_file()     { ln -s CLAUDE.md link.md; }
 dangling_symlink() { ln -s nowhere.md dangling.md; }
 submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init; }
@@ -82,20 +87,25 @@ expect 1 "file name with dollar is checked"     dollar_emoji     "c\$d.txt:1: co
 expect 1 "emoji reports its line number"        two_emoji_lines  "a.md:3: contains an emoji"
 expect 1 "every emoji line is reported"         two_emoji_lines  "a.md:4: contains an emoji"
 expect 1 "utf-16 file is checked"               utf16_emoji      "u.txt:1: contains an emoji"
+expect 1 "utf-32 file is checked"               utf32_emoji      "u.txt:1: contains an emoji"
+expect 0 "binary file with a utf-16 mark is skipped" bom_binary
 expect 0 "symlink passes"                       symlink_file
 expect 0 "dangling symlink passes"              dangling_symlink
 expect 0 "submodule passes"                     submodule
 expect 1 "missing tracked file fails"           missing_file     "gone.md: tracked but missing"
 
-# The harness itself: a failing setup must be reported and must not touch this directory.
-before=$(cksum < CLAUDE.md 2>/dev/null || true)
-broken_setup() { false; }
+# The harness itself: a failing setup must be reported, and its writes must land in the
+# temp repo. A sentinel file, not CLAUDE.md, shows where they went, so a broken guard
+# cannot damage the real instructions.
+sentinel="$(pwd)/harness_sentinel"
+broken_setup() { printf 'x\n' > harness_sentinel; false; }
 saved=$failures
 expect 0 "harness: (expected to report a setup failure)" broken_setup > /dev/null
-if [ "$failures" -eq $((saved + 1)) ] && [ "$(cksum < CLAUDE.md 2>/dev/null || true)" = "$before" ]; then
-  failures=$saved; echo "ok   harness reports a failed setup and leaves the caller alone"
+if [ "$failures" -eq $((saved + 1)) ] && [ ! -e "$sentinel" ]; then
+  failures=$saved; echo "ok   harness reports a failed setup and keeps its writes in the temp repo"
 else
-  failures=$((saved + 1)); echo "FAIL harness did not report a failed setup"
+  failures=$((saved + 1)); echo "FAIL harness did not report a failed setup, or wrote to $(pwd)"
+  rm -f "$sentinel"
 fi
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."

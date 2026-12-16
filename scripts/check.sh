@@ -26,12 +26,18 @@ git ls-files -z | perl -0 -e '
     next if -l $name || -d $name;  # symlinks hold a path; a tracked directory is a submodule
     if (!-f $name) { print "$name: tracked but missing\n"; $bad = 1; next }
     open(my $fh, "<:raw", $name) or do { print "$name: cannot read: $!\n"; $bad = 1; next };
+    # UTF-16 and UTF-32 text is full of NUL bytes, so -B would call it binary; a byte order
+    # mark says otherwise. Test the UTF-32 marks first: FF FE 00 00 begins like UTF-16LE.
+    read($fh, my $head, 4);
+    my $encoding = $head =~ /\A(?:\xFF\xFE\0\0|\0\0\xFE\xFF)/ ? "UTF-32"
+                 : $head =~ /\A(?:\xFF\xFE|\xFE\xFF)/          ? "UTF-16" : "UTF-8";
+    if ($encoding eq "UTF-8" && -B $name) { close $fh; next }  # skip binary files unread
+    seek($fh, 0, 0);
     my $raw = do { local $/; <$fh> } // "";
     close $fh;
-    # UTF-16 text is full of NUL bytes, so -B would call it binary; its byte order mark says otherwise.
-    my $encoding = $raw =~ /\A(?:\xFF\xFE|\xFE\xFF)/ ? "UTF-16" : "UTF-8";
-    next if $encoding eq "UTF-8" && -B $name;  # skip binary files
-    my $text = decode($encoding, $raw);  # malformed bytes become U+FFFD, never fatal
+    my $text = decode($encoding, $raw);  # malformed UTF-8 becomes U+FFFD, never fatal
+    # Binary data can start with a byte order mark by chance; it decodes to control characters.
+    next if $encoding ne "UTF-8" && $text =~ /[\x00-\x08\x0E-\x1F\x{FFFD}]/;
     my $n = 0;
     for my $line (split /\n/, $text) {
       $n++;

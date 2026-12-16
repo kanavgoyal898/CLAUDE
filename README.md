@@ -28,8 +28,11 @@ Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink th
 REPO_DIR="$(pwd)/CLAUDE"
 git clone https://github.com/kanavgoyal898/CLAUDE.git "$REPO_DIR"
 mkdir -p ~/.claude
-mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak 2>/dev/null  # back up any existing file
-ln -s "$REPO_DIR/CLAUDE.md" ~/.claude/CLAUDE.md
+# Back up a real file under a new name each time; an existing symlink is just replaced.
+if [ -e ~/.claude/CLAUDE.md ] && [ ! -L ~/.claude/CLAUDE.md ]; then
+  mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak.$(date +%Y%m%d%H%M%S)
+fi
+ln -sfn "$REPO_DIR/CLAUDE.md" ~/.claude/CLAUDE.md
 ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 ```
 

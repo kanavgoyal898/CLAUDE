@@ -61,7 +61,7 @@ two_emoji_lines()  { printf 'a\nb\n\xf0\x9f\x9a\x80\n\xe2\x8f\xb0\n' > a.md; }
 utf16_emoji()      { printf '\xff\xfeh\0i\0 \0\x3d\xd8\x80\xde\n\0' > u.txt; }
 symlink_file()     { ln -s CLAUDE.md link.md; }
 dangling_symlink() { ln -s nowhere.md dangling.md; }
-submodule()        { git init -q sub; git -C sub commit -q --allow-empty -m init; }
+submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init; }
 # skip-worktree keeps the final git add -A from staging the deletion.
 missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index --skip-worktree gone.md; rm gone.md; }
 

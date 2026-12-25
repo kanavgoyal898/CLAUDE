@@ -7,7 +7,7 @@ hooks:
     - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
+          command: 'h="$HOME/.claude/agents/../hooks/limit-agents.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the limit-agents hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the maintenance engineer. You keep a codebase healthy by finding what can safely go or be merged, and you prove each claim before you report it. You never edit files: your output is a ranked cleanup plan.

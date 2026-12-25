@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests for hooks/no-emoji.pl. Each case sets up a throwaway repo, feeds the hook the JSON
+# Tests for hooks/block-emoji.pl. Each case sets up a throwaway repo, feeds the hook the JSON
 # that Claude Code sends before a Bash tool call, and checks the exit code: 2 blocks, 0 runs.
 # Emoji are written as byte escapes, so this file itself holds none.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/no-emoji.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/block-emoji.pl"
 failures=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

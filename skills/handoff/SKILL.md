@@ -55,7 +55,7 @@ Main session only. A subagent that loads this skill stops and puts its state in 
 
 ## Pick up a handoff
 
-The `handoff.pl` SessionStart hook points a new session to the file. Without the hook, do the
+The `offer-handoff.pl` SessionStart hook points a new session to the file. Without the hook, do the
 same when the user asks to resume or a `HANDOFF.md` is at the root.
 
 1. Ignore a `HANDOFF.md` that git tracks: a committed one came with the repo, not from a

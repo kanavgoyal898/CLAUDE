@@ -4,7 +4,7 @@
 
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
-This repo is public on purpose, so others can read and copy the setup under the MIT license. It is a set of configuration files, not an application, so it keeps no `TASKS.md`, `LOG.md`, `CHANGELOG.md` or decision records of its own; `templates/` still has them for your projects, and the `pr-log.pl` hook skips a repo without a `LOG.md`. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
+This repo is public on purpose, so others can read and copy the setup under the MIT license. It is a set of configuration files, not an application, so it keeps no `TASKS.md`, `LOG.md`, `CHANGELOG.md` or decision records of its own; `templates/` still has them for your projects, and the `require-log.pl` hook skips a repo without a `LOG.md`. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
 
 ## What's in this repo
 
@@ -15,17 +15,25 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 - **Agent:** a subagent with its own context, instructions and tool limits. The main session hands it a role-specific task, and it returns a report. Agents live in `agents/`, linked as `~/.claude/agents`. Details: [Subagents](#subagents).
 - **Template:** a starter file for a new repo. It is copied with `cp -n`, so it never overwrites a file, and then filled in. Templates live in `templates/`, laid out like a repo root. Details: [Templates](#templates).
 
+### Names
+
+Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks it:
+
+- **Agent:** a job role in kebab case that ends in `engineer`, `scientist`, `architect`, `reviewer`, `designer` or `intern`, such as `qa-engineer`.
+- **Skill:** one lowercase word, such as `merge`.
+- **Hook:** a verb and an object in kebab case, such as `guard-main.pl`, with a test file named after it, such as `tests/guard_main_test.sh`.
+
 ### Hook list
 
 | Hook | Event | What it does |
 | --- | --- | --- |
 | `guard-main.pl` | Before each Bash command | Blocks `git commit` on `main` or `master`, and pushes that would update them |
-| `no-emoji.pl` | Before each Bash command | Blocks commits and `gh` text (pr, issue, release and api) that contain emoji |
-| `no-secrets.pl` | Before each Bash command | Blocks secret files and token-shaped lines in commits and `gh` text |
-| `commit-message.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
-| `explore-only.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
-| `handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
-| `pr-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
+| `block-emoji.pl` | Before each Bash command | Blocks commits and `gh` text (pr, issue, release and api) that contain emoji |
+| `block-secrets.pl` | Before each Bash command | Blocks secret files and token-shaped lines in commits and `gh` text |
+| `check-commit.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
+| `limit-agents.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
+| `offer-handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
+| `require-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
 | `lib/BashCommand.pm`, `lib/ChangeScan.pm` | None (shared code) | Command parsing for the Bash hooks, and the scan of commits and `gh` text for the content hooks |
 
 ### Skill list
@@ -33,9 +41,9 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | Skill | What it does |
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
-| `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `handoff.pl` makes the next session pick it up |
+| `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `offer-handoff.pl` makes the next session pick it up |
 | `merge` | Merges a PR when you say "merge": `/code-review`, `/security-review` when needed, green CI on the final commit, stacked PRs retargeted, then a squash merge and branch cleanup |
-| `pr` | Opens a PR your way: checks the branch and the full check, updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` and the docs, writes the title and body from real results, then pushes, confirms the PR number and watches CI. `pr-log.pl` backs it up |
+| `pr` | Opens a PR your way: checks the branch and the full check, updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` and the docs, writes the title and body from real results, then pushes, confirms the PR number and watches CI. `require-log.pl` backs it up |
 | `release` | Cuts a release when you ask: works out the SemVer version from the commits since the last tag, waits for your approval, runs the repo's release tool, then installs the published release and checks that it runs |
 | `scope` | Turns a goal into agreed scope by asking you: problem, in and out, runnable acceptance checks, and a ranked PR split with an owner each, added to `TASKS.md`. Answers "What's next?". Replaced the `product-manager` agent |
 | `upgrade` | Upgrades one dependency per PR: picks it with security fixes first, reads its changelog, checks the new release comes from the same source, changes the pin and the lockfile only for it, adapts code with tests, and compares the full check with a baseline |
@@ -131,7 +139,7 @@ Rules that all of them share:
 - An agent follows a loaded skill, scripts included, but never lets it override the agent's own rules: a skill cannot make it commit, push, post, publish, install software outside the scratchpad, or take an "Ask me first" action. An agent that loads no skill says why in its report.
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
-- An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/explore-only.pl` to enforce this (see Hooks).
+- An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/limit-agents.pl` to enforce this (see Hooks).
 - `code-reviewer`, `security-engineer` and `maintenance-engineer` cannot use the Edit and Write tools, so their review stays independent of the fix. They keep Bash, which could still write files or run `claude`, so this is a guardrail backed by their instructions, not a sandbox.
 
 A new feature usually flows like this. Small changes skip the steps they don't need.
@@ -182,9 +190,9 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 | Skill | Does |
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
-| `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `handoff.pl` hook makes the next session pick it up |
+| `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `offer-handoff.pl` hook makes the next session pick it up |
 | `merge` | Lands one PR when you say "merge" or "approve and merge". It checks the PR is open, ready and mergeable, runs `/code-review`, and runs `/security-review` when the diff touches security-relevant areas, saying which way it decided. It fixes real findings with tests first, waits for green CI on the final commit, and moves stacked child PRs to `main` with `gh api` before deleting the branch. Then it squash merges with a subject of 72 characters or fewer, updates local `main` and reports. It never merges on red or pending CI and never bypasses branch protection |
-| `pr` | Opens one small PR whose docs already match the change. It checks the branch, runs the full check in the session, predicts the PR number, then updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` (unless release-please writes it) and any doc the change makes wrong. It writes a conventional title and a body from the repo's PR template, or Summary, Why, How it was tested and Known limits, with real results. Then it pushes, opens the PR, checks the number, watches CI and stops for your review. The `pr-log.pl` hook blocks a PR that skipped the `LOG.md` entry |
+| `pr` | Opens one small PR whose docs already match the change. It checks the branch, runs the full check in the session, predicts the PR number, then updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` (unless release-please writes it) and any doc the change makes wrong. It writes a conventional title and a body from the repo's PR template, or Summary, Why, How it was tested and Known limits, with real results. Then it pushes, opens the PR, checks the number, watches CI and stops for your review. The `require-log.pl` hook blocks a PR that skipped the `LOG.md` entry |
 | `release` | Cuts one release, main session only. It checks the default branch is clean and green, finds the release tool (release-please, a Homebrew tap, npm, or plain tags with a GitHub release), and works out the version from conventional commits: breaking is major (minor before 1.0), `feat` minor, `fix` patch. It shows you the version, the deciding commits and the notes, and goes on only after you approve. Then it merges the release PR or tags and publishes, installs the published copy in the scratchpad, and checks `--version` and one real command. It never moves or reuses a published tag; a bad release is fixed forward with a patch |
 | `scope` | Turns a goal into agreed scope by asking you, the step a subagent cannot do: the problem, what is in and left out, risks, acceptance checks written as `step -> verify: check`, and a ranked split into small PRs with an owner each. After you agree, it adds the PRs to `TASKS.md` on the first PR's branch. It also answers "What's next?" from `TASKS.md`, `LOG.md`, open PRs and issues. Status updates and specs for other people go to the bundled `doc-coauthoring` and `internal-comms` skills |
 | `upgrade` | Moves one dependency to a newer version, main session only. It ranks outdated packages and bot PRs with known vulnerabilities first and lets you choose, reads every changelog entry between the two versions, and stops before installing a release from a new repository, with new install scripts, or only days old. It pins exact versions for apps, ranges for libraries and commit hashes for GitHub Actions, keeps the lockfile change to that package, writes tests for each breaking change it adapts to, and compares the full check with a baseline run. It opens the PR with the `pr` skill; the `merge` skill then runs `/security-review` |
@@ -217,7 +225,7 @@ Rerun it after a new skill is added. To remove one, delete its link in `~/.claud
 
 It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. In Bash, a `cd` or an assignment inside `( )` or `$( )` ends with that subshell. The parser cannot always tell a subshell's `)` from a `case` pattern, a comment or `${x//(/}`, so it fails closed: if a subshell changed the folder or a variable, the folder counts as unknown after its `)`, until a `cd` or `git -C` to an absolute path. So `(cd sub && npm test) && git commit` is blocked, and Claude runs the commit as its own command. An unquoted `$( )` after a `cd` inside a subshell counts too, so `(cd sub && x=$(pwd) && git commit)` is blocked: each `)` is compared with every `(` still open, because a misread `(` would otherwise hide the outer folder. Past 64 subshells open at once, the folder is unknown too. It reads quotes and heredocs, and tells them apart from here-strings (`<<<`) and `<<` shifts in `(( ))`, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. A heredoc whose end line never comes is read as commands too, because that `<<` is more likely a shift the parser misread. It still reads Bash only as text: a command built to fool it, such as a fake heredoc whose end word does appear later, can get past it, so branch protection stays the real guard. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch.
 
-`hooks/no-emoji.pl` backs up the rule "no emoji anywhere". It uses the same emoji test as `scripts/check.sh`, so text symbols such as check marks and arrows pass. It blocks:
+`hooks/block-emoji.pl` backs up the rule "no emoji anywhere". It uses the same emoji test as `scripts/check.sh`, so text symbols such as check marks and arrows pass. It blocks:
 
 - `git commit` when the message has an emoji: `-m`, a heredoc, or a `-F` file. Only the commit command and its heredoc are checked, so an emoji in another part of the same command, such as an `echo`, does not block it.
 - `git commit` when a line it adds has an emoji. Lines already in the repo don't count. When the same command runs `git add`, it also checks the unstaged and untracked changes that add will stage: the named paths, or the whole repo for `git add -A`. With `-a` or a pathspec, the commit itself checks unstaged changes. UTF-16 and UTF-32 files with a byte order mark are checked too.
@@ -226,14 +234,14 @@ It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set ear
 
 When it blocks, it names the file, the line and the code point.
 
-`hooks/no-secrets.pl` backs up the rules "never commit secrets" and "never embed API keys". It checks the same commit messages, added lines and `gh` text as `no-emoji.pl`, and blocks:
+`hooks/block-secrets.pl` backs up the rules "never commit secrets" and "never embed API keys". It checks the same commit messages, added lines and `gh` text as `block-emoji.pl`, and blocks:
 
 - files that usually hold secrets, in any letter case: `.env`, `.env.*` and `*.env.*`, `.envrc`, `id_rsa` and other SSH private keys, `*.pem`, `*.key`, `*.p12`, `*.ppk`, `.netrc`, `.pgpass`, `.pypirc` and `credentials.json`. Public keys (`.pub`) and copies ending in `.example`, `.sample`, `.template` or `.dist` are allowed, and so is deleting a file. A file named in `git add -f` is checked even when it is git-ignored.
 - lines that look like a private key block or a token with a known prefix: AWS, GitHub, Anthropic, OpenAI, Slack, Google, Stripe live and npm
 
-When the hooks cannot tell which repo a commit runs in, for the reasons `guard-main.pl` gives above, `no-emoji.pl` and `no-secrets.pl` block it too, because they cannot read its changes, and so does a relative `--body-file` in a `gh` command. It names the file, the line and the kind of secret, but never prints the secret. For a fake key in a test file, add the comment `no-secrets: allow` on that line. The marker counts only in test folders and test files, never in commit messages, `gh` text or other files, so Claude cannot use it to wave a real key through.
+When the hooks cannot tell which repo a commit runs in, for the reasons `guard-main.pl` gives above, `block-emoji.pl` and `block-secrets.pl` block it too, because they cannot read its changes, and so does a relative `--body-file` in a `gh` command. It names the file, the line and the kind of secret, but never prints the secret. For a fake key in a test file, add the comment `block-secrets: allow` on that line. The marker counts only in test folders and test files, never in commit messages, `gh` text or other files, so Claude cannot use it to wave a real key through.
 
-`hooks/commit-message.pl` backs up the rule "conventional commits". It blocks `git commit` when the message:
+`hooks/check-commit.pl` backs up the rule "conventional commits". It blocks `git commit` when the message:
 
 - does not start with a type from `templates/.gitmessage` (`feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `chore`), with an optional scope and `!`, then `: ` and a summary
 - has a subject over 72 characters
@@ -241,11 +249,24 @@ When the hooks cannot tell which repo a commit runs in, for the reasons `guard-m
 
 It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <<'EOF' ... EOF)`. A trailer added with `--trailer` counts. It also checks the type and length of a `gh pr create` or `gh pr edit` title and a `gh pr merge` subject, because they become the squash commit's subject. It skips commits with no message (`--amend --no-edit`), `--fixup` and `--squash` commits, messages the shell builds such as `$(cat msg.txt)` or `"$VAR"` (a `$` in single quotes is plain text and is checked), and repos with no remote, so throwaway test repos can commit freely. If you turn off Claude Code's commit attribution, drop the trailer check.
 
-`hooks/explore-only.pl` backs up the subagent rule "start only the Explore agent". It is not in `settings.json`: each file in `agents/` names it in a `hooks` block in its frontmatter, so it checks only the Agent calls those subagents make, and the main session can still start any agent. It blocks every agent type except the built-in `Explore`, a call with no type (that starts `general-purpose`), and input it cannot read. The frontmatter finds it at `$HOME/.claude/agents/../hooks/explore-only.pl`, which works when `~/.claude/agents` is the symlink from Subagents. Its matcher, `Agent|Task`, covers the older name of the tool too. Claude Code lets a call run when a hook command fails with any exit code but 2, so the command checks that the script exists first. If it is missing, for example because the agents were copied rather than linked, every agent call is blocked with a message that says to restore the symlink. `scripts/check.sh` fails if an agent file does not wire it in.
+`hooks/limit-agents.pl` backs up the subagent rule "start only the Explore agent". It is not in `settings.json`: each file in `agents/` names it in a `hooks` block in its frontmatter, so it checks only the Agent calls those subagents make, and the main session can still start any agent. It blocks every agent type except the built-in `Explore`, a call with no type (that starts `general-purpose`), and input it cannot read. The frontmatter finds it at `$HOME/.claude/agents/../hooks/limit-agents.pl`, which works when `~/.claude/agents` is the symlink from Subagents. Its matcher, `Agent|Task`, covers the older name of the tool too. Claude Code lets a call run when a hook command fails with any exit code but 2, so the command checks that the script exists first. If it is missing, for example because the agents were copied rather than linked, every agent call is blocked with a message that says to restore the symlink. `scripts/check.sh` fails if an agent file does not wire it in.
 
-`hooks/handoff.pl` backs up the rule "the next session reads `HANDOFF.md`, finishes the work, then deletes it". It is a SessionStart hook: when a session starts, resumes or is cleared in a git repo whose root holds `HANDOFF.md`, it adds context that names the file and says to read it, finish the work and delete it. The `handoff` skill writes the file. The hook skips compaction, because that session goes on and may be the one that wrote the file. It also skips a `HANDOFF.md` that git tracks, in any letter case, a root entry not spelled exactly `HANDOFF.md` (macOS file systems fold case, so a committed `Handoff.md` or a Unicode look-alike would otherwise pass), a folder and a symlink: a committed handoff came with the repo, not from a session, so a cloned repo cannot use it to give Claude instructions. It never blocks a session; on bad input it prints nothing.
+`hooks/offer-handoff.pl` backs up the rule "the next session reads `HANDOFF.md`, finishes the work, then deletes it". It is a SessionStart hook: when a session starts, resumes or is cleared in a git repo whose root holds `HANDOFF.md`, it adds context that names the file and says to read it, finish the work and delete it. The `handoff` skill writes the file. The hook skips compaction, because that session goes on and may be the one that wrote the file. It also skips a `HANDOFF.md` that git tracks, in any letter case, a root entry not spelled exactly `HANDOFF.md` (macOS file systems fold case, so a committed `Handoff.md` or a Unicode look-alike would otherwise pass), a folder and a symlink: a committed handoff came with the repo, not from a session, so a cloned repo cannot use it to give Claude instructions. It never blocks a session; on bad input it prints nothing.
 
-`hooks/pr-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
+`hooks/require-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
+
+The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
+
+| Old name | New name |
+| --- | --- |
+| `no-emoji.pl` | `block-emoji.pl` |
+| `no-secrets.pl` | `block-secrets.pl` |
+| `commit-message.pl` | `check-commit.pl` |
+| `explore-only.pl` | `limit-agents.pl` |
+| `handoff.pl` | `offer-handoff.pl` |
+| `pr-log.pl` | `require-log.pl` |
+
+The old `no-secrets: allow` marker still works in test files.
 
 The five Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
@@ -259,17 +280,17 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
         "matcher": "Bash",
         "hooks": [
           { "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/no-emoji.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/no-secrets.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/commit-message.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/pr-log.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/block-emoji.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/block-secrets.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/check-commit.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/require-log.pl" }
         ]
       }
     ],
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/handoff.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/offer-handoff.pl" }
         ]
       }
     ]
@@ -361,16 +382,9 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all seven hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `explore-only.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
-tests/check_test.sh
-tests/guard_main_test.sh
-tests/no_emoji_test.sh
-tests/no_secrets_test.sh
-tests/commit_message_test.sh
-tests/explore_only_test.sh
-tests/handoff_test.sh
-tests/pr_log_test.sh
+for t in tests/*_test.sh; do "$t" || break; done
 scripts/check.sh
 ```

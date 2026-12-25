@@ -6,7 +6,7 @@
 # stderr to Claude; exit 0 lets it run.
 #
 # It never prints what it found, only where and what kind, so the secret does not reach the
-# transcript. In a test file, a line that holds "no-secrets: allow" is skipped, for fake
+# transcript. In a test file, a line that holds "block-secrets: allow" is skipped, for fake
 # keys. The marker works nowhere else, so it cannot wave through a message or a config file.
 use strict;
 use warnings;
@@ -16,7 +16,8 @@ use BashCommand;
 use ChangeScan;
 use File::Basename qw(basename);
 
-my $ALLOW_MARKER = 'no-secrets: allow';
+# The second marker is the hook's old name, so test files marked before the rename still pass.
+my @ALLOW_MARKERS = ('block-secrets: allow', 'no-secrets: allow');
 
 # Token formats with a fixed prefix, so a match is rarely an accident. Order matters where
 # one prefix extends another: sk-ant- before sk-.
@@ -68,7 +69,7 @@ exit 0;
 
 sub check_line {
     my ($where, $n, $line, $is_test) = @_;
-    return if $is_test && index($line, $ALLOW_MARKER) >= 0;
+    return if $is_test && grep { index($line, $_) >= 0 } @ALLOW_MARKERS;
     for my $token (@TOKENS) {
         my ($kind, $re) = @$token;
         next unless $line =~ $re;
@@ -80,7 +81,7 @@ sub check_line {
 
 sub block {
     my ($what, $advice) = @_;
-    print STDERR "Blocked by no-secrets: $what.\n",
+    print STDERR "Blocked by block-secrets: $what.\n",
         "Your rules say never to commit secrets or embed API keys. $advice\n";
     exit 2;
 }

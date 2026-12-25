@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests for hooks/commit-message.pl. Each case sets up a throwaway repo, feeds the hook the
+# Tests for hooks/check-commit.pl. Each case sets up a throwaway repo, feeds the hook the
 # JSON that Claude Code sends before a Bash tool call, and checks the exit code: 2 blocks,
 # 0 runs.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/commit-message.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/check-commit.pl"
 failures=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

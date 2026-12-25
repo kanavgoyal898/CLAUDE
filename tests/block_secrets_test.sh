@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests for hooks/no-secrets.pl. Each case sets up a throwaway repo, feeds the hook the JSON
+# Tests for hooks/block-secrets.pl. Each case sets up a throwaway repo, feeds the hook the JSON
 # that Claude Code sends before a Bash tool call, and checks the exit code: 2 blocks, 0 runs.
 # Fake tokens are built at run time, so this file never holds a whole one that a secret
 # scanner or GitHub push protection would flag.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/no-secrets.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/block-secrets.pl"
 failures=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -77,9 +77,9 @@ fresh r3;  stage Server.PEM 'cert'
            expect 2 "an upper-case .PEM is blocked"             "git commit -m ok"
 fresh r4;  stage prod.env.local 'Y=1'
            expect 2 "prod.env.local is blocked"                 "git commit -m ok"
-fresh r5;  stage a.py "k = '$aws'  # no-secrets: allow"
+fresh r5;  stage a.py "k = '$aws'  # block-secrets: allow"
            expect 2 "the marker outside a test file is ignored" "git commit -m ok"
-fresh r6;  expect 2 "the marker in a message is ignored"       "git commit --allow-empty -m \"$github no-secrets: allow\""
+fresh r6;  expect 2 "the marker in a message is ignored"       "git commit --allow-empty -m \"$github block-secrets: allow\""
 fresh r7;  stage .envrc 'export DB_PASSWORD=x'
            expect 2 "a direnv .envrc is blocked"                "git commit -m ok"
 fresh r8;  stage id_ed25519_work 'key'
@@ -99,9 +99,11 @@ fresh c3;  stage id_rsa.pub 'ssh-ed25519 AAAA'
            expect 0 "a public key runs"                         "git commit -m ok"
 fresh c4;  stage .env 'X=1'; git_q -C "$repo" commit -q -m old; git -C "$repo" rm -q .env
            expect 0 "deleting a tracked .env runs"              "git commit -m ok"
-fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # no-secrets: allow"
+fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # block-secrets: allow"
            expect 0 "a marked line in a test file runs"      "git commit -m ok"
-fresh c6;  stage old.py "k = '$aws'  # no-secrets: allow"; git_q -C "$repo" commit -q -m old
+fresh c5b; mkdir "$repo/tests"; stage tests/old.py "fake = '$aws'  # no-secrets: allow"
+           expect 0 "the marker's old name still works"       "git commit -m ok"
+fresh c6;  stage old.py "k = '$aws'  # block-secrets: allow"; git_q -C "$repo" commit -q -m old
            printf 'clean\n' >> "$repo/base.txt"; git -C "$repo" add base.txt
            expect 0 "an earlier commit does not block"          "git commit -m ok"
 fresh c7;  expect 0 "a token outside a commit runs"             "echo $github; git commit --allow-empty -m ok"

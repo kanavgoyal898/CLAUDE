@@ -70,8 +70,8 @@ submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email
 # skip-worktree keeps the final git add -A from staging the deletion.
 missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index --skip-worktree gone.md; rm gone.md; }
 # Subagent files: frontmatter between --- lines, a name equal to the file name, a description.
-# Every agent wires in hooks/explore-only.pl, so it can start no agent but Explore.
-HOOK_FM='hooks:\n  PreToolUse:\n    - matcher: Agent\n      hooks:\n        - type: command\n          command: "$HOME/.claude/agents/../hooks/explore-only.pl"\n'
+# Every agent wires in hooks/limit-agents.pl, so it can start no agent but Explore.
+HOOK_FM='hooks:\n  PreToolUse:\n    - matcher: Agent\n      hooks:\n        - type: command\n          command: "$HOME/.claude/agents/../hooks/limit-agents.pl"\n'
 # A body with a purpose paragraph and the six sections every agent needs, in order.
 AGENT_BODY="\nYou are the QA engineer.\n\n## Skills and agents\n\nx\n\n## How you work\n\nx\n\n## Works with\n\nx\n\n## Escalate\n\nx\n\n## Report back\n\nx\n\n## Limits\n\nx\n"
 agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n$HOOK_FM---$AGENT_BODY" > "agents/$3.md"; }
@@ -85,7 +85,7 @@ agent_extra()      { agent_edit "s/## Limits/## Examples\n\nx\n\n## Limits/"; }
 agent_trailing()   { agent_edit "s/## Escalate/## Escalate now/"; }
 agent_no_hook()    { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nBody.\n' > agents/qa-engineer.md; }
 # The hook named only in the body, after the closing ---, does not count.
-agent_hook_body()  { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nhooks/explore-only.pl\n' > agents/qa-engineer.md; }
+agent_hook_body()  { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nhooks/limit-agents.pl\n' > agents/qa-engineer.md; }
 agent_ok()         { agent qa-engineer "Writes tests." qa-engineer; }
 agent_wrong_name() { agent qa "Writes tests." qa-engineer; }
 agent_no_desc()    { mkdir -p agents; printf -- '---\nname: qa-engineer\n---\nBody.\n' > agents/qa-engineer.md; }
@@ -111,6 +111,18 @@ skill_body_keys()  { mkdir -p skills/handoff; printf -- "---\ndescription: x\n--
 skill_missing()    { mkdir -p skills/handoff; printf "notes\n" > skills/handoff/notes.md; }
 skill_readme()     { mkdir -p skills; printf "# Skills\n" > skills/README.md; }
 skill_extra_file() { skill_ok; printf "ref\n" > skills/handoff/reference.md; }
+# Names: agents end in a job role, skills are one lowercase word, hooks are a verb and an
+# object in kebab case, and each hook has a test file named after it.
+agent_bad_role()   { agent qa-helper "Writes tests." qa-helper; }
+agent_capital()    { agent QA-engineer "Writes tests." QA-engineer; }
+skill_two_words()  { skill hand-off "x" hand-off; }
+skill_capital()    { skill Handoff "x" Handoff; }
+hook()             { mkdir -p hooks tests; printf '#!/usr/bin/env perl\n' > "hooks/$1.pl"; printf '#!/bin/sh\n' > "tests/$(printf %s "$1" | tr - _)_test.sh"; }
+hook_ok()          { hook guard-main; mkdir -p hooks/lib; printf '1;\n' > hooks/lib/Shared.pm; }
+hook_one_word()    { hook emoji; }
+hook_three_words() { hook ask-before-push; }
+hook_capital()     { hook Guard-main; }
+hook_no_test()     { hook guard-main; rm tests/guard_main_test.sh; }
 # Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
 # being a wildcard. A :* followed by more text is a plain wildcard.
 rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
@@ -150,8 +162,8 @@ expect 1 "agent without frontmatter fails"      agent_no_front   "agents/qa-engi
 expect 1 "agent with unclosed frontmatter fails" agent_unclosed  "agents/qa-engineer.md: no frontmatter"
 expect 1 "agent keys in the body do not count"  agent_body_keys  "name '' does not match"
 expect 0 "agents/README.md is not an agent"     agent_readme
-expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
-expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
+expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no limit-agents.pl hook"
+expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no limit-agents.pl hook"
 expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
 expect 1 "agent without a required section fails" agent_no_escalate "agents/qa-engineer.md: missing section '## Escalate'"
 expect 1 "agent sections out of order fail"     agent_swapped    "agents/qa-engineer.md: section '## Escalate' is out of order"
@@ -170,6 +182,15 @@ expect 1 "skill keys in the body do not count" skill_body_keys  "name '' does no
 expect 1 "skill folder without SKILL.md fails"  skill_missing    "skills/handoff: no SKILL.md"
 expect 0 "skills/README.md is not a skill"     skill_readme
 expect 0 "other files in a skill folder pass"   skill_extra_file
+expect 1 "agent name must end in a job role"    agent_bad_role   "agents/qa-helper.md: name 'qa-helper' must be kebab case and end in a job role"
+expect 1 "agent name must be lowercase"         agent_capital    "must be kebab case and end in a job role"
+expect 1 "skill name must be one word"          skill_two_words  "skills/hand-off: name must be one lowercase word"
+expect 1 "skill name must be lowercase"         skill_capital    "skills/Handoff: name must be one lowercase word"
+expect 0 "a verb-object hook with a test passes" hook_ok
+expect 1 "a one-word hook name fails"           hook_one_word    "hooks/emoji.pl: name must be a verb and an object"
+expect 1 "a three-word hook name fails"         hook_three_words "hooks/ask-before-push.pl: name must be a verb and an object"
+expect 1 "a capitalized hook name fails"        hook_capital     "hooks/Guard-main.pl: name must be a verb and an object"
+expect 1 "a hook without a test file fails"     hook_no_test     "hooks/guard-main.pl: no test file tests/guard_main_test.sh"
 expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
 expect 0 "a :* inside a rule passes"            rule_wildcard
 expect 0 "a :* outside a quoted rule passes"    rule_in_table

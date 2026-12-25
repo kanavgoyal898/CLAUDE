@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
-# every subagent file in agents/ has a name, a description, the Explore-only hook, a purpose
+# every subagent file in agents/ has a role name, a description, the limit-agents hook, a purpose
 # paragraph and the required sections in order, every
-# skill folder in skills/ has a SKILL.md with a matching name and a description,
+# skill folder in skills/ has a one-word name and a SKILL.md with a matching name and a
+# description, every hook in hooks/ has a verb-object name and a test file,
 # and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 LINE_LIMIT=200
 AGENT_SECTIONS='## Skills and agents|## How you work|## Works with|## Escalate|## Report back|## Limits'
+# Naming rules: an agent is named for a job role, a skill is one word, a hook is a verb and an object.
+AGENT_NAME='^[a-z]+(-[a-z]+)*-(engineer|scientist|architect|reviewer|designer|intern)$'
+SKILL_NAME='^[a-z]+$'
+HOOK_NAME='^[a-z]+-[a-z]+$'
 status=0
 
 # awk counts a last line that has no trailing newline; wc -l does not.
@@ -56,7 +61,7 @@ git ls-files -z | perl -0 -e '
 
 # Subagent files in agents/: Claude Code skips a file without frontmatter or a description,
 # and a name that differs from the file name makes the agent hard to find. Without the
-# explore-only.pl hook, an agent could start any other agent. README.md is docs.
+# limit-agents.pl hook, an agent could start any other agent. README.md is docs.
 while IFS= read -r -d '' file; do
   [ "$(basename "$file")" = README.md ] && continue
   # Print the name, the description and whether the hook is wired in, from the frontmatter only,
@@ -66,7 +71,7 @@ while IFS= read -r -d '' file; do
     $0 == "---" { closed = 1; exit }
     /^name:/        { sub(/^name:[ \t]*/, "");        name = $0 }
     /^description:/ { sub(/^description:[ \t]*/, ""); desc = $0 }
-    /explore-only\.pl/ { hook = 1 }
+    /limit-agents\.pl/ { hook = 1 }
     END { if (closed) printf "closed\n%s\n%s\n%s\n", name, desc, hook }
   ' "$file")
   if [ -z "$front" ]; then
@@ -79,11 +84,14 @@ while IFS= read -r -d '' file; do
   if [ "$name" != "$(basename "$file" .md)" ]; then
     echo "$file: name '$name' does not match the file name"; status=1
   fi
+  if ! printf '%s\n' "$(basename "$file" .md)" | grep -Eq "$AGENT_NAME"; then
+    echo "$file: name '$(basename "$file" .md)' must be kebab case and end in a job role (engineer, scientist, architect, reviewer, designer, intern)"; status=1
+  fi
   if [ -z "$desc" ]; then
     echo "$file: missing description; Claude uses it to decide when to delegate"; status=1
   fi
   if [ -z "$hook" ]; then
-    echo "$file: no explore-only.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
+    echo "$file: no limit-agents.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
   fi
   # Every agent opens with a purpose paragraph and has the same sections, so the main session
   # finds its scope, hand-offs and stop rules in the same place in each one. Other sections
@@ -116,6 +124,9 @@ done < <(git ls-files -z -- 'agents/*.md')
 SKILL_DESC_LIMIT=1024
 while IFS= read -r dir; do
   file="$dir/SKILL.md"
+  if ! printf '%s\n' "$(basename "$dir")" | grep -Eq "$SKILL_NAME"; then
+    echo "$dir: name must be one lowercase word"; status=1
+  fi
   if ! git ls-files --error-unmatch -- "$file" > /dev/null 2>&1; then
     echo "$dir: no SKILL.md; each skill folder needs one"; status=1; continue
   fi
@@ -143,6 +154,19 @@ while IFS= read -r dir; do
     echo "$file: description has $length characters; keep it to $SKILL_DESC_LIMIT"; status=1
   fi
 done < <(git ls-files -- 'skills/*/*' | awk -F/ '{ print $1 "/" $2 }' | sort -u)
+
+# Hooks in hooks/ (not hooks/lib/): a verb and an object, such as guard-main.pl, so the name says
+# what the hook does. Each one has its own test file, which CI runs with the others.
+while IFS= read -r file; do
+  base=$(basename "$file" .pl)
+  if ! printf '%s\n' "$base" | grep -Eq "$HOOK_NAME"; then
+    echo "$file: name must be a verb and an object in lowercase kebab case, such as guard-main.pl"; status=1
+  fi
+  test_file="tests/$(printf '%s' "$base" | tr - _)_test.sh"
+  if ! git ls-files --error-unmatch -- "$test_file" > /dev/null 2>&1; then
+    echo "$file: no test file $test_file"; status=1
+  fi
+done < <(git ls-files -- 'hooks/*.pl' | awk -F/ 'NF == 2')
 
 # Claude Code reads a permission rule that ends in :* as the old prefix syntax. If the rule has
 # another * before that, the * stops being a wildcard and the rule matches almost nothing.

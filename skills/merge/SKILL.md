@@ -75,7 +75,7 @@ gh pr merge <n> --squash --delete-branch --match-head-commit <sha> --subject "<P
 
 `--match-head-commit` makes GitHub refuse the merge if anyone pushed after CI passed on `<sha>`;
 then go back to step 3. The subject must be a conventional commit of 72 characters or fewer, including ` (#<n>)`; the
-`commit-message.pl` hook blocks a longer one. Shorten the title's wording, not its type.
+`check-commit.pl` hook blocks a longer one. Shorten the title's wording, not its type.
 
 ## 6. Clean up and report
 

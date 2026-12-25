@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests for hooks/pr-log.pl. Each case feeds the hook the JSON that Claude Code sends before a
+# Tests for hooks/require-log.pl. Each case feeds the hook the JSON that Claude Code sends before a
 # Bash tool call, then checks the exit code: 2 blocks the command, 0 lets it run.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/pr-log.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/require-log.pl"
 failures=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

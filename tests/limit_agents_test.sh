@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests for hooks/explore-only.pl. Each case feeds the hook the JSON that Claude Code sends
+# Tests for hooks/limit-agents.pl. Each case feeds the hook the JSON that Claude Code sends
 # before an Agent tool call, then checks the exit code: 2 blocks the call, 0 lets it run.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/explore-only.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/limit-agents.pl"
 failures=0
 
 # Raw JSON, so the cases can also send missing fields and malformed input.

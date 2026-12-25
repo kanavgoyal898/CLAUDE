@@ -149,7 +149,7 @@ sub check_subject {
 
 sub block {
     my ($what, $advice) = @_;
-    print STDERR "Blocked by commit-message: $what.\n",
+    print STDERR "Blocked by check-commit: $what.\n",
         "Your rules say to use conventional commits. $advice\n";
     exit 2;
 }

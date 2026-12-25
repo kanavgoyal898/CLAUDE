@@ -28,7 +28,7 @@ sub check {
     my ($cmd) = @_;
     my $dir = $cmd->{dir};
     if (!defined $dir) {                                 # fail closed, as the other hooks do
-        print STDERR "Blocked by pr-log: cannot tell which repo \"gh pr create\" runs in, so its $LOG\n",
+        print STDERR "Blocked by require-log: cannot tell which repo \"gh pr create\" runs in, so its $LOG\n",
             "cannot be checked. A path in the command depends on a value only the shell knows, or a\n",
             "subshell changed the folder. Run it as its own command, or cd to the repo's absolute path.\n";
         exit 2;
@@ -54,7 +54,7 @@ sub check {
     return if $changed =~ /\S/;
 
     my $dirty = BashCommand::git_out(\@where, 'status', '--porcelain', '--', $LOG) =~ /\S/;
-    print STDERR "Blocked by pr-log: this PR does not change $LOG since $base_ref.\n",
+    print STDERR "Blocked by require-log: this PR does not change $LOG since $base_ref.\n",
         "Your rules say each PR a session opens adds a dated $LOG entry: what was done, what was\n",
         "learned, what failed. Use the pr skill, or add a dated entry at the end of LOG.md,\n",
         "commit it on this branch and push, then run gh pr create again.\n",

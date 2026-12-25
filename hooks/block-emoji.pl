@@ -36,7 +36,7 @@ exit 0;
 sub block {
     my ($where, $n, $match) = @_;
     my $codepoint = join ' ', map { sprintf 'U+%04X', ord } split //, $match;
-    print STDERR "Blocked by no-emoji: $where contains an emoji (line $n has $codepoint).\n",
+    print STDERR "Blocked by block-emoji: $where contains an emoji (line $n has $codepoint).\n",
         "Your rules say no emoji anywhere: code, docs, commits, PRs or issues. Replace it\n",
         "with words or a plain symbol such as -, * or ->, then run the command again.\n";
     exit 2;

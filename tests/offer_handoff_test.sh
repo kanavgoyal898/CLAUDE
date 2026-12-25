@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests for hooks/handoff.pl. Each case builds a throwaway repo, feeds the hook the JSON that
+# Tests for hooks/offer-handoff.pl. Each case builds a throwaway repo, feeds the hook the JSON that
 # Claude Code sends at session start, and checks the exit code and the context it prints.
 set -uo pipefail
-hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/handoff.pl"
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/offer-handoff.pl"
 failures=0
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT

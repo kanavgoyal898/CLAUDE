@@ -34,7 +34,7 @@ Use that number plus one in the files below, and check it in step 5.
 - `LOG.md`: add at the end, matching the existing entries:
   `## YYYY-MM-DD: <title> (#N)` with `Done`, `Learned` and `Failed` lines. Give real numbers,
   name what was not tested, and write `Failed: nothing.` only if nothing failed. The
-  `pr-log.pl` hook blocks `gh pr create` when a repo with a `LOG.md` gets no entry.
+  `require-log.pl` hook blocks `gh pr create` when a repo with a `LOG.md` gets no entry.
 - `CHANGELOG.md`: if release-please writes it (`release-please-config.json` or a
   release-please workflow exists), leave it alone. Otherwise add a line under `Unreleased`, in
   `Added`, `Changed`, `Fixed` or `Removed`, ending with `(#N)`.

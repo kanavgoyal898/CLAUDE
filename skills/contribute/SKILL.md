@@ -8,13 +8,21 @@ description: Contribute a change to a repo the user does not own - an open-sourc
 Make a change the maintainers want, in the form they ask for, and post nothing in public until
 the user has seen it.
 
-Main session only. A subagent that loads this skill stops and reports.
+Main session only. A subagent that loads this skill stops and reports. In a repo the user does not
+own, this skill replaces the `pr` and `merge` skills.
 
 Their rules win over the user's own defaults where they differ: their `CONTRIBUTING.md`, PR
 template, commit style, branch names and checks. The user's rules still hold for what goes out:
 no secrets, no personal details, and nothing public without approval. Opening an issue, a PR or
 a comment on another person's repo is public: show the exact text and get the user's approval
 for each one.
+
+The user's own process files do not apply upstream: add nothing to their `TASKS.md`, `LOG.md` or
+`CHANGELOG.md` unless their rules ask for it. Two hooks in this setup still run in every repo with
+a remote: `check-commit.pl` requires a conventional subject and the Claude co-author trailer, and
+`require-log.pl` blocks `gh pr create` when the repo keeps a `LOG.md` the branch does not change.
+When the project's rules conflict with either hook, stop and tell the user: they make that commit
+or open that PR themselves, or decide on an exception.
 
 ## 1. Read their rules
 
@@ -25,8 +33,9 @@ for each one.
   they ask for a disclosure, the PR includes it.
 - Find whether they need a CLA or a DCO sign-off (`Signed-off-by:`). Signing a CLA is the user's
   call; tell them before you go on.
-- A security bug never goes in a public issue or PR: follow `SECURITY.md`, or ask the user how to
-  report it privately.
+- A security bug never goes in a public issue, PR, fork or pushed branch, since a pushed fix shows
+  the flaw. Follow `SECURITY.md`, such as a private GitHub security advisory with its private
+  fork, or ask the user how to report it privately, and stop after the report.
 
 ## 2. Find or open the issue first
 
@@ -39,12 +48,15 @@ for each one.
 
 ## 3. Fork and branch
 
+Forking creates a public repo under the user's account, so get the user's approval first. Then:
+
 ```sh
 gh repo fork <owner>/<repo> --clone --remote   # origin is the user's fork, upstream is theirs
+cd <repo>
 git switch -c <their-branch-style>
 ```
 
-Forking creates a public repo under the user's account, so confirm it with the user first. Keep
+Keep
 the branch up to date with `upstream`'s default branch, using a rebase or a merge as they prefer.
 
 ## 4. Build it their way

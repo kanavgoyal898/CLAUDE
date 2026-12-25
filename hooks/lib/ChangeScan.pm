@@ -112,8 +112,9 @@ sub scan_gh {
         my $file;
         if ($w[$j] eq "--$long" || (!$api && $w[$j] eq '-F')) { $file = $w[++$j] }
         elsif ($w[$j] =~ /^--\Q$long\E=(.*)$/s)                  { $file = $1 }
+        elsif (!$api && $w[$j] =~ /^-F=?(.+)$/s)                 { $file = $1 }  # -Ffile, -F=file
         elsif ($api && ($w[$j] eq '-F' || $w[$j] eq '--field'))  { ($file) = ($w[++$j] // '') =~ /^[^=]*=@(.+)$/s }
-        elsif ($api && $w[$j] =~ /^(?:--field=|-F)[^=]*=@(.+)$/s)  { $file = $1 }
+        elsif ($api && $w[$j] =~ /^(?:--field=|-F=?)[^=]*=@(.+)$/s) { $file = $1 }
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
         else { scan_file($s, $file, $cmd, "the file $file") }

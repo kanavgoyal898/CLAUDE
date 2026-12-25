@@ -172,6 +172,5 @@ One entry for each PR a session opens, newest at the end.
 ## 2026-12-25: scan gh api and gh release text (#38)
 
 - Done: merged #37 by following the `merge` skill. Fixed finding 3 of the whole-repo review: `hooks/lib/ChangeScan.pm` checked only `gh pr` and `gh issue` text, but the `merge` skill's fallback edits a PR body with `gh api -X PATCH ... -F body=@file`, and `gh release create` publishes notes. `is_gh_text()` now also matches `gh api` and `gh release create` or `edit`. `scan_gh()` checks the words, then the files the text comes from: `--notes-file` or `-F` for a release, and `--input` or a `-F` or `--field` value of `key=@file` for `gh api`, whose `-F` is a field, not a file.
-- Tested: 10 new cases in `tests/no_emoji_test.sh` and 2 in `tests/no_secrets_test.sh`. The 9 block cases failed before the change (exit 0, want 2) and pass after; plain `gh api` fields, plain release notes and `gh release list` still run. All 8 test files and `scripts/check.sh` pass.
+- Tested: 14 new cases in `tests/no_emoji_test.sh` and 2 in `tests/no_secrets_test.sh`. The 13 block cases failed before the change (exit 0, want 2) and pass after; plain `gh api` fields, plain release notes and `gh release list` still run. All 8 test files and `scripts/check.sh` pass.
 - Learned: `gh api` reuses `-F` for a typed field, so only a value of the form `key=@file` names a file; reading every `-F` value as a path, as for `gh pr`, would miss `-F body=@file`.
-- Failed: nothing.

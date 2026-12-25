@@ -94,7 +94,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 ## Git and GitHub
 
-- Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility.
+- Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility. Set it up with the `bootstrap` skill.
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
 - Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits.
 - Before merging, run `/code-review` on the PR. When the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies, also run `/security-review` on the PR's branch. Fix what's real, then wait for CI to pass on the final commit. Then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
@@ -137,7 +137,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
   - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
   - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR.
   - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
-- Start each new repo file from my templates: `templates/` beside `realpath ~/.claude/CLAUDE.md` if that folder holds `AGENTS.md`, otherwise `templates/` in a shallow clone of https://github.com/kanavgoyal898/CLAUDE.git in a temp directory. Copy only the files needed, never over an existing one (`cp -n`), and save `gitignore` as `.gitignore`. Fill in project facts in files such as `AGENTS.md`, `SECURITY.md` and `.env.example`; keep the format guides in `.gitmessage`, `LOG.md`, `TASKS.md` and `docs/decisions/0000-template.md` as they are.
+- Start each new repo file from my templates with the `bootstrap` skill. Copy only the files needed, never over an existing one, and fill in the project facts.
 - Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.
 - An app that logs has `docs/logging.md`: format, levels and where logs go. Never log secrets or personal data.
 

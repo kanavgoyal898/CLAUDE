@@ -31,9 +31,10 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 
 | Skill | What it does |
 | --- | --- |
+| `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
 | `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `handoff.pl` makes the next session pick it up |
 
-Planned, one PR each, in `TASKS.md`: `bootstrap`, `scope` (replaces the `product-manager` agent), `pr`, `merge`, `release`, `upgrade`.
+Planned, one PR each, in `TASKS.md`: `scope` (replaces the `product-manager` agent), `pr`, `merge`, `release`, `upgrade`.
 
 ### Agent list
 
@@ -173,6 +174,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 
 | Skill | Does |
 | --- | --- |
+| `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
 | `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `handoff.pl` hook makes the next session pick it up |
 
 `~/.claude/skills` is a real folder that holds other installed skills, so link each skill on its own rather than the whole folder. Run this with `REPO_DIR` set as in Install, then start a new session:
@@ -302,7 +304,7 @@ The rules match the command as text, and the text must start with the words befo
 
 ## Templates
 
-`templates/` holds starter files for new repos. Its layout mirrors a repo root. Copy it with `cp -Rn templates/. /path/to/repo`: `-n` keeps any file the repo already has. Then run `mv -n /path/to/repo/gitignore /path/to/repo/.gitignore`. The file is stored as `gitignore`, because a `.gitignore` inside `templates/` would hide template files from git in this repo. Then fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
+`templates/` holds starter files for new repos. Its layout mirrors a repo root. The `bootstrap` skill copies and fills them in for you. By hand, copy it with `cp -Rn templates/. /path/to/repo`: `-n` keeps any file the repo already has. Then run `mv -n /path/to/repo/gitignore /path/to/repo/.gitignore`. The file is stored as `gitignore`, because a `.gitignore` inside `templates/` would hide template files from git in this repo. Then fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
 
 | File | Purpose |
 | --- | --- |

@@ -9,6 +9,11 @@ use Cwd qw(getcwd);
 use File::Spec;
 use File::Basename qw(basename);
 
+# Words that open and close a compound command. Piped or sent to the background, the whole
+# group runs in a subshell, so a ; inside it must not end the pipeline or the list.
+my %GROUP_OPEN  = map { $_ => 1 } qw({ if while until for case select);
+my %GROUP_CLOSE = map { $_ => 1 } qw(} fi done esac);
+
 # Words that run the command after them, so `exec git commit` is still a git commit.
 my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! if then else elif do while until);
 
@@ -55,6 +60,7 @@ sub commands {
     # separator was a |.
     my $snap = sub { [$dir, $prev_dir, {%vars}] };
     my ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
+    my $groups = 0;                                     # compound commands open now
     # As at a ), a value that differs from the snapshot becomes unknown, never the old value.
     my $forget = sub {
         my ($sdir, $sprev, $svars) = @{ $_[0] };
@@ -68,14 +74,15 @@ sub commands {
             $forget->($pipe_start) if $in_pipe || $sep eq 'pipe';
             $forget->($list_start) if $sep eq 'job';
             $in_pipe = $sep eq 'pipe';
+            next if $groups;                            # inside a group, keep its start
             $pipe_start = $snap->() unless $in_pipe;
             $list_start = $snap->() if $sep eq 'end' || $sep eq 'job';
             next;
         }
         if ($seg->{open}) {
             if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
-            push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe];
-            ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
+            push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe, $groups];
+            ($pipe_start, $list_start, $in_pipe, $groups) = ($snap->(), $snap->(), 0, 0);
             next;
         }
         if ($seg->{close}) {
@@ -86,10 +93,12 @@ sub commands {
             }
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
             $forget->($_) for @open;
-            ($pipe_start, $list_start, $in_pipe) = @{ $open[0] }[3 .. 5] if @{ $open[0] } > 3;
+            ($pipe_start, $list_start, $in_pipe, $groups) = @{ $open[0] }[3 .. 6] if @{ $open[0] } > 3;
             next;
         }
         my @w = @{ $seg->{words} };
+        for my $word (@w) { last unless $GROUP_OPEN{$word} || $word eq '!'; $groups++ if $GROUP_OPEN{$word} }
+        $groups-- if $groups && $GROUP_CLOSE{$w[0]};
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
             $vars{$1} = $2;
             shift @w;
@@ -140,9 +149,12 @@ sub segments {
     my $new_segment = sub { { words => [], expands => [], heredoc => '' } };
     my $cur = $new_segment->();
     my ($word, $in_word, $expands) = ('', 0, 0);
+    # True when the last character added was a plain, unquoted > or <, so a & or | after it
+    # is part of a redirect. A quoted or escaped > is text, and the & after it a separator.
+    my $redirect = 0;
     my $finish_word = sub {
         if ($in_word) { push @{ $cur->{words} }, $word; push @{ $cur->{expands} }, $expands }
-        ($word, $in_word, $expands) = ('', 0, 0);
+        ($word, $in_word, $expands, $redirect) = ('', 0, 0, 0);
     };
     my $finish_segment = sub {
         $finish_word->();
@@ -155,6 +167,8 @@ sub segments {
     my $n = length $s;
     while ($i < $n) {
         my $c = substr($s, $i, 1);
+        my $was_redirect = $redirect;
+        $redirect = 0;
         if ($c eq "'") {
             my $end = index($s, "'", $i + 1);
             $end = $n if $end < 0;
@@ -190,8 +204,11 @@ sub segments {
             push @heredocs, [$2, $cur];                  # the body starts after this line
             $i += length $&;
         } elsif ($c eq "\n") {
+            # After a trailing |, && or ||, the next line continues the same pipeline or list.
+            my $continues = !@{ $cur->{words} } && !$in_word && @segments
+                && ($segments[-1]{sep} // '') =~ /^(?:pipe|list)$/;
             $finish_segment->();
-            push @segments, { sep => 'end' };
+            push @segments, { sep => 'end' } unless $continues;
             $i++;
             for my $h (@heredocs) {                     # skip each body up to its end line
                 my ($delim, $owner) = @$h;
@@ -203,8 +220,8 @@ sub segments {
                 else { $owner->{heredoc} .= $rest }
             }
             @heredocs = ();
-        } elsif (($c eq '&' && ($word =~ /[<>]\z/ || substr($s, $i + 1, 1) eq '>'))
-                 || ($c eq '|' && $word =~ />\z/)) {
+        } elsif (($c eq '&' && ($was_redirect || substr($s, $i + 1, 1) eq '>'))
+                 || ($c eq '|' && $was_redirect && substr($word, -1) eq '>')) {
             $word .= $c;                                # >&2, 2>&1, <&3, &> and >| are redirects
             $in_word = 1;
             $i++;
@@ -223,6 +240,7 @@ sub segments {
             $i++;
         } else {
             $expands = 1 if $c eq '$' || $c eq '`';
+            $redirect = $c eq '>' || $c eq '<';
             $word .= $c;
             $in_word = 1;
             $i++;

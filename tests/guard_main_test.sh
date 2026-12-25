@@ -150,6 +150,20 @@ expect 0 ">&2 is a redirect, not a job"                        on-main    "cd $t
 expect 0 "2>&1 is a redirect, not a job"                       on-main    "cd $tmp/on-feature 2>&1; git commit -m x"
 expect 0 ">| is a redirect, not a pipe"                        on-main    "cd $tmp/on-feature >|/dev/null; git commit -m x"
 expect 0 "&> is a redirect, not a job"                         on-main    "cd $tmp/on-feature &>/dev/null; git commit -m x"
+# Review findings on #47: a quoted > is not a redirect, a newline after | continues the
+# pipeline, and a group or loop that is piped or sent to the background is a subshell.
+expect 2 "a quoted > before | does not hide a command"     on-main    "echo '>'| git commit -m x"
+expect 2 "a quoted > before & does not hide a command"     on-main    'echo ">"& git commit -m x'
+expect 2 "an escaped > before & does not hide a command"   on-main    'echo \>& git commit -m x'
+expect 2 "a quoted < before & does not hide a command"     on-main    "echo '<'& git commit -m x"
+expect 2 "a quoted > before & does not hide a cd"          on-feature "echo '>'& cd $tmp/on-main; git commit -m x"
+expect 2 "a newline after | continues the pipeline"        on-main    "true |"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
+expect 2 "a newline after && continues the list"           on-main    "cd $tmp/on-feature &&"$'\n'"ls & git commit -m x"
+expect 2 "a cd in a piped { } group does not leak"         on-main    "{ cd $tmp/on-feature; } | true; git commit -m x"
+expect 2 "a cd in a background loop does not leak"         on-main    "while false; do cd $tmp/on-feature; done & git commit -m x"
+expect 2 "a cd in a piped if does not leak"                on-main    "if true; then cd $tmp/on-feature; fi | cat; git commit -m x"
+expect 0 "a cd in a { } group still applies"               on-main    "{ cd $tmp/on-feature; }; git commit -m x"
+expect 0 "a cd in an if still applies"                     on-main    "if true; then cd $tmp/on-feature; fi; git commit -m x"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

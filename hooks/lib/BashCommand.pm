@@ -37,10 +37,14 @@ sub read_input {
     return ($command, $input->{cwd} // getcwd());
 }
 
-# Each simple command as { words => [...], expands => [...], heredoc => text, dir => folder
-# or undef, vars => {...} }, with assignments and wrapper words removed and cd applied.
+# Each simple command as { words => [...], expands => [...], kinds => [...], heredoc => text, dir => folder
+# or undef, vars => {...}, piped => 0 or 1, from => command or undef }, with assignments and
+# wrapper words removed and cd applied. piped is 1 when a | feeds the command's stdin, and from
+# is then the simple command before the |, or undef when that is a group or a subshell.
 # expands holds one flag per word: true when the shell would expand something in it, such
-# as $HOME or $(cmd) outside single quotes. heredoc holds the bodies of heredocs the command
+# as $HOME or $(cmd) outside single quotes. kinds holds one per word too: 'r' for a word
+# that starts with an unquoted redirect, such as <f or 2>&1, 'h' for a here-string's word,
+# and '' for the rest. heredoc holds the bodies of heredocs the command
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
 #
 # A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
@@ -64,6 +68,11 @@ sub commands {
     # a ; inside the group refreshes only the group's own start, and its close restores the
     # outer start for the | or & that may follow.
     my @groups;
+    # The command a | after it would feed, and whether the next command reads a pipe.
+    my ($last, $piped, $from) = (undef, 0, undef);
+    # One flag per ( still open: whether a | fed it. Every command inside reads that pipe, but
+    # which one gets the text is not known, so they count as piped from an unknown command.
+    my @piped_open;
     # As at a ), a value that differs from the snapshot becomes unknown, never the old value.
     my $forget = sub {
         my ($sdir, $sprev, $svars) = @{ $_[0] };
@@ -74,6 +83,8 @@ sub commands {
     };
     for my $seg (segments($command)) {
         if (my $sep = $seg->{sep}) {
+            ($piped, $from) = $sep eq 'pipe' ? (1, $last) : (0, undef);
+            $last = undef;
             $forget->($pipe_start) if $in_pipe || $sep eq 'pipe';
             $forget->($list_start) if $sep eq 'job';
             $in_pipe = $sep eq 'pipe';
@@ -81,8 +92,10 @@ sub commands {
             $list_start = $snap->() if $sep eq 'end' || $sep eq 'job';
             next;
         }
+        $last = undef;
         if ($seg->{open}) {
             if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
+            push @piped_open, ($piped || @piped_open && $piped_open[-1]) ? 1 : 0;
             push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe, [@groups]];
             ($pipe_start, $list_start, $in_pipe, @groups) = ($snap->(), $snap->(), 0);
             next;
@@ -93,6 +106,7 @@ sub commands {
                 $vars{$_} = UNKNOWN_VALUE for keys %vars;
                 next;
             }
+            pop @piped_open;
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
             $forget->($_) for @open;
             if (@{ $open[0] } > 3) {
@@ -133,8 +147,11 @@ sub commands {
         }
         # Words are only ever removed from the front, so the flags of the rest are the last ones.
         my @expands = @{ $seg->{expands} }[-@w .. -1];
-        push @out, { words => \@w, expands => \@expands, heredoc => $seg->{heredoc}, dir => $dir,
-                     vars => {%vars} };
+        my @kinds = @{ $seg->{kinds} }[-@w .. -1];
+        ($piped, $from) = (1, undef) if !$piped && @piped_open && $piped_open[-1];
+        push @out, { words => \@w, expands => \@expands, kinds => \@kinds, heredoc => $seg->{heredoc}, dir => $dir,
+                     vars => {%vars}, piped => $piped, from => $from };
+        ($last, $piped, $from) = ($out[-1], 0, undef);
     }
     return @out;
 }
@@ -155,20 +172,27 @@ sub depends_on_unknown {
 sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }
 
 # Split a command into simple commands, each { words => [unquoted words], expands => [flags],
-# heredoc => text }. Separators count only outside quotes. Top-level heredoc bodies are not
+# kinds => [flags], heredoc => text }. Separators count only outside quotes. Top-level heredoc bodies are not
 # read as commands: each body is kept as text on the command that reads it.
 sub segments {
     my ($s) = @_;
     my (@segments, @heredocs);
-    my $new_segment = sub { { words => [], expands => [], heredoc => '' } };
+    my $new_segment = sub { { words => [], expands => [], kinds => [], heredoc => '' } };
     my $cur = $new_segment->();
     my ($word, $in_word, $expands) = ('', 0, 0);
+    # The word's kind so far, and whether the next word is a here-string's.
+    my ($kind, $here) = ('', 0);
     # True when the last character added was a plain, unquoted > or <, so a & or | after it
     # is part of a redirect. A quoted or escaped > is text, and the & after it a separator.
     my $redirect = 0;
     my $finish_word = sub {
-        if ($in_word) { push @{ $cur->{words} }, $word; push @{ $cur->{expands} }, $expands }
-        ($word, $in_word, $expands, $redirect) = ('', 0, 0, 0);
+        if ($in_word) {
+            push @{ $cur->{words} }, $word;
+            push @{ $cur->{expands} }, $expands;
+            push @{ $cur->{kinds} }, $here ? 'h' : $kind;
+            $here = 0;
+        }
+        ($word, $in_word, $expands, $redirect, $kind) = ('', 0, 0, 0, '');
     };
     my $finish_segment = sub {
         $finish_word->();
@@ -207,6 +231,7 @@ sub segments {
             $i += 2;
         } elsif (substr($s, $i, 3) eq '<<<') {          # a here-string reads one word, no body
             $finish_word->();
+            $here = 1;
             $i += 3;
         } elsif (substr($s, $i, 2) eq '((') {           # $(( or ((: << in here is a shift
             my $end = arith_end($s, $i);
@@ -257,6 +282,7 @@ sub segments {
             $cur->{comment} = 1 if $c eq '#' && !$in_word && !@{ $cur->{words} };
             $expands = 1 if $c eq '$' || $c eq '`';
             $redirect = $c eq '>' || $c eq '<';
+            $kind = 'r' if $redirect && $word =~ /^[0-9]*&?\z/;
             $word .= $c;
             $in_word = 1;
             $i++;

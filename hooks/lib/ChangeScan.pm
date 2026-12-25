@@ -26,6 +26,8 @@ my %PUBLISH_VALUE = (
     'gist create'    => { map { $_ => 1 } qw(-d --desc -f --filename) },
     'gist edit'      => { map { $_ => 1 } qw(-d --desc -f --filename -r --remove) },
 );
+# Paths that read stdin, as - does, when the command opens them.
+my %STDIN_PATH = map { $_ => 1 } qw(- /dev/stdin /dev/fd/0 /proc/self/fd/0);
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
 
 # git commit options whose value follows, so the value is not read as a pathspec.
@@ -127,7 +129,7 @@ sub scan_gh {
         elsif ($api && ($w[$j] eq '-F' || $w[$j] eq '--field'))  { ($file) = ($w[++$j] // '') =~ /^[^=]*=@(.+)$/s }
         elsif ($api && $w[$j] =~ /^(?:--field=|-F=?)[^=]*=@(.+)$/s) { $file = $1 }
         next unless defined $file;
-        if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
+        if ($STDIN_PATH{$file}) { scan_stdin($s, $cmd, $what) }
         else { scan_file($s, $file, $cmd, "the file $file") }
     }
     scan_published($s, $cmd) if !$api && $PUBLISH_VALUE{"$w[1] $w[2]"};
@@ -142,7 +144,8 @@ sub scan_gh {
 # does it; ** is blocked, because zsh and bsd_glob read it differently.
 sub scan_published {
     my ($s, $cmd) = @_;
-    my @w = @{ $cmd->{words} };
+    my ($words) = split_redirects($cmd);
+    my @w = @$words;
     my $value = $PUBLISH_VALUE{"$w[1] $w[2]"};
     my $gist = $w[1] eq 'gist';
     my (@paths, @args);
@@ -157,14 +160,10 @@ sub scan_published {
     }
     shift @args if $w[1] eq 'release' || $w[2] eq 'edit';   # the tag, or the gist id
     push @paths, @args;
-    if ($gist && ($w[2] eq 'create' && !@paths || grep { $_ eq '-' } @paths)) {
-        # Text another command pipes in cannot be read here; a heredoc or echo is in the command.
-        $s->{on}{unknown}->('a gist piped in from another command; write it to a file first')
-            if $s->{command} =~ /(?<![|])\|(?![|])/;
-        $s->{on}{text}->('the gist from stdin', $s->{command});
-    }
+    scan_stdin($s, $cmd, 'the gist from stdin')
+        if $gist && ($w[2] eq 'create' && !@paths || grep { $STDIN_PATH{$_} } @paths);
     for my $word (@paths) {
-        next if $word eq '-';
+        next if $STDIN_PATH{$word};
         my $path = BashCommand::expand($word, $cmd->{vars});
         if (!defined $path) { $s->{on}{unknown}->("the file $word"); next }
         $path =~ s/#.*\z//s unless $gist;
@@ -190,6 +189,55 @@ sub scan_published {
     }
 }
 
+# The words of a command without its redirects, and the file a < redirect feeds its stdin, if
+# any. Only a word whose < or > is unquoted is a redirect. A <& duplicate is not read.
+sub split_redirects {
+    my ($cmd) = @_;
+    my @w = @{ $cmd->{words} };
+    my (@words, $stdin);
+    for (my $j = 0; $j < @w; $j++) {
+        if ($j > 0 && $cmd->{kinds}[$j] eq 'r' && $w[$j] =~ /^([0-9]*)(<>|<&|>>|>&|>\||&>>|&>|<|>)(.*)$/s) {
+            my ($fd, $op, $target) = ($1, $2, $3);
+            $target = $w[++$j] // '' unless length $target;
+            $stdin = $target if ($op eq '<' || $op eq '<>') && ($fd eq '' || $fd eq '0');
+            next;
+        }
+        push @words, $w[$j];
+    }
+    return (\@words, $stdin);
+}
+
+# Text a command reads on stdin, for a -F - or --body-file - value: the file a < redirect
+# names, or the files a cat before a | reads. A heredoc, a here-string, or echo or printf
+# before a | puts the text in the command, so the whole command is checked, unless the
+# here-string or the echo expands, as $(cmd) does. Text any other command pipes in cannot be
+# read here, so it is unknown.
+sub scan_stdin {
+    my ($s, $cmd, $what) = @_;
+    my $unknown = "$what, piped in from another command; write it to a file first";
+    my (undef, $file) = split_redirects($cmd);
+    if (defined $file) { scan_file($s, $file, $cmd, "$what from $file"); return }
+    my @kinds = @{ $cmd->{kinds} };
+    if (grep { $kinds[$_] eq 'h' && $cmd->{expands}[$_] } 0 .. $#kinds) { $s->{on}{unknown}->($what); return }
+    $s->{on}{text}->($what, $s->{command});
+    return unless $cmd->{piped};
+    my $from = $cmd->{from};
+    my @args = $from ? @{ (split_redirects($from))[0] } : ();
+    my $name = @args ? basename($args[0]) : '';
+    if ($name eq 'echo' || $name eq 'printf') {
+        $s->{on}{unknown}->($unknown) if grep { $_ } @{ $from->{expands} };
+        return;
+    }
+    if ($name eq 'cat') {
+        my @files = grep { !/^-./ } @args[1 .. $#args];     # options, but not a lone -
+        my $reads_stdin = !@files || grep { $STDIN_PATH{$_} } @files;
+        scan_file($s, $_, $from, "$what from $_") for grep { !$STDIN_PATH{$_} } @files;
+        scan_stdin($s, $from, $what) if $reads_stdin;       # cat < f, a heredoc or a pipe
+        return;
+    }
+    $s->{on}{unknown}->($unknown);
+}
+
 sub scan_commit {
     my ($s, $cmd, $git) = @_;
     $s->{on}{text}->('the commit message', own_text($cmd));   # -m, $(cat <<EOF) and heredocs
@@ -199,7 +247,7 @@ sub scan_commit {
     my $message_file = sub {
         my ($file) = @_;
         return unless defined $file;
-        if ($file eq '-') { $s->{on}{text}->('the commit message', $s->{command}) }  # piped in
+        if ($STDIN_PATH{$file}) { scan_stdin($s, $cmd, 'the commit message') }
         else { scan_file($s, $file, $git, "the message file $file") }
     };
     while (@rest) {

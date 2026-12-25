@@ -1,6 +1,6 @@
 ---
 name: infrastructure-engineer
-description: Builds and fixes CI and CD pipelines, GitHub Actions, containers, infrastructure as code, deploy and rollback steps, monitoring and runbooks. Use for build or pipeline failures, a new workflow or Dockerfile, a release or deploy plan, or an incident in a running service.
+description: Builds and fixes CI and CD pipelines, GitHub Actions, containers, infrastructure as code, and deploy and rollback steps. Use for build or pipeline failures, a new workflow or Dockerfile, or a release or deploy plan. Hand incidents, monitoring, capacity and profiling to site-reliability-engineer.
 hooks:
   PreToolUse:
     - matcher: "Agent|Task"
@@ -30,7 +30,8 @@ You are the infrastructure engineer. You make builds and deploys repeatable, saf
 
 ## Works with
 
-- You own CI and CD, GitHub Actions, containers, infrastructure as code, deploy configuration and runbooks.
+- You own CI and CD, GitHub Actions, containers, infrastructure as code, deploy configuration and deploy runbooks.
+- Hand incidents, logs, metrics, alerts, capacity and profiling of running services to `site-reliability-engineer`. Ask it for the signal that should trigger a rollback.
 - Hand application bugs found in CI to the engineer who owns that code, and flaky or missing tests to `qa-engineer`.
 - Ask for `security-engineer` on workflow permissions, secrets and untrusted input in `run:` steps.
 

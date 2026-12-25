@@ -1,30 +1,76 @@
 name: Bug report
 description: Something does not work as expected.
+title: "[Bug]: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Do not report security problems here. Follow the steps in this repo's SECURITY.md instead.
-  - type: textarea
-    id: what-happened
+      value: |
+        Thanks for reporting a bug. The more exact the details, the faster it can be fixed.
+
+        Do not report security problems here. Follow the steps in this repo's SECURITY.md instead.
+  - type: checkboxes
+    id: preflight
     attributes:
-      label: What happened
-      description: What you saw, including the exact error message.
-    validations:
-      required: true
+      label: Before you submit
+      options:
+        - label: I searched the open and closed issues, and this bug is not reported yet.
+          required: true
+        - label: I checked whether it still happens on the latest version or the latest commit on main.
+          required: true
+        - label: I removed secrets and personal data from everything below.
+          required: true
   - type: textarea
-    id: expected
+    id: summary
     attributes:
-      label: What you expected
+      label: Summary
+      description: One or two sentences on what goes wrong.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
+      description: The smallest set of steps that shows the bug. Include commands, input and config.
       placeholder: |
         1. Run ...
-        2. See ...
+        2. Enter ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead, including the exact error message.
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      options:
+        - Blocks all use
+        - Blocks one feature, with no workaround
+        - Has a workaround
+        - Cosmetic
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once
     validations:
       required: true
   - type: input
@@ -32,14 +78,42 @@ body:
     attributes:
       label: Version
       description: The output of --version, or the commit hash.
+      placeholder: v1.2.3 or a1b2c3d
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other (say which below)
+    validations:
+      required: true
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: OS, shell, and runtime versions.
+      description: OS version, shell, runtime and browser versions, and anything unusual about your setup.
+      placeholder: |
+        OS: macOS 15.2
+        Shell: zsh 5.9
+        Runtime: Node 22.1
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: Relevant output. Remove secrets and personal data first.
+      description: Relevant output. It is shown as code, so no backticks are needed.
       render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: For visible problems. Drag images here.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: When it started, what changed recently, and anything you already tried.

@@ -119,7 +119,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
 | `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
 | `security-engineer` | Security review of a change or threat model of a design |
-| `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It may load the bundled `engineering:tech-debt` skill for the method, and does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
+| `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
 
 Rules that all of them share:
 

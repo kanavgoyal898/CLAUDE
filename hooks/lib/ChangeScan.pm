@@ -211,9 +211,15 @@ sub scan_file {
     # A path only the shell knows, such as F=$(mktemp), or one the subshell rule made unknown,
     # cannot be read, so fail closed.
     $s->{on}{unknown}->($what) unless defined $file;
-    # A file this same command writes, as with cat > body.md <<EOF, does not exist yet: its
-    # text can only be in the command, so check all of it.
-    return $s->{on}{text}->($what, $s->{command}) unless -e $file;
+    # A heredoc in the command may write this file, as in cat > body.md <<EOF, whether or not an
+    # old copy exists, so its text is checked too. A file that does not exist yet and no
+    # heredoc writes comes from cp, curl or a script, so it cannot be read: fail closed.
+    my $heredoc = $s->{command} =~ /<<-?\s*['"]?[A-Za-z0-9_]/;
+    $s->{on}{text}->($what, $s->{command}) if $heredoc;
+    if (!-e $file) {
+        $s->{on}{unknown}->("$what, which does not exist yet; write it in an earlier command") unless $heredoc;
+        return;
+    }
     return unless -f $file;
     my $text = decode_text(read_raw($file) // '');
     $s->{on}{text}->($what, $text) if defined $text;

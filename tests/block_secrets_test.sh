@@ -100,6 +100,10 @@ fresh c3;  stage id_rsa.pub 'ssh-ed25519 AAAA'
 fresh c4;  stage .env 'X=1'; git_q -C "$repo" commit -q -m old; git -C "$repo" rm -q .env
            expect 0 "deleting a tracked .env runs"              "git commit -m ok"
 fresh b1;  expect 2 "a token in a body file the command writes is blocked" "cat > $tmp/new.md <<'EOF'"$'\n'"token $github"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new.md"
+fresh b2;  printf 'old clean body\n' > "$tmp/old.md"
+           expect 2 "a token in a heredoc that rewrites an old body file is blocked" "cat > $tmp/old.md <<'EOF'"$'\n'"token $github"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/old.md"
+           expect 0 "an old clean body file with no heredoc runs" "gh pr create --title x --body-file $tmp/old.md"
+fresh b3;  expect 2 "a body file another tool writes is blocked" "cp $repo/base.txt $tmp/copied.md && gh pr create --title x --body-file $tmp/copied.md"
 fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # block-secrets: allow"
            expect 0 "a marked line in a test file runs"      "git commit -m ok"
 fresh c5b; mkdir "$repo/tests"; stage tests/old.py "fake = '$aws'  # no-secrets: allow"

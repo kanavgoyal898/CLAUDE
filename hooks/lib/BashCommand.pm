@@ -127,7 +127,10 @@ sub segments {
                 my ($delim, $owner) = @$h;
                 my $rest = substr($s, $i);
                 if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $owner->{heredoc} .= $1; $i += length $& }
-                else { $owner->{heredoc} .= $rest; $i = $n }
+                # No end line: this << is more likely a misread shift than a body, so keep the
+                # text on the owner and also read it as commands. A real body that never ends
+                # can then only block more.
+                else { $owner->{heredoc} .= $rest; last }
             }
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {

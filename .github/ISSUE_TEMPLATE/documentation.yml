@@ -1,0 +1,55 @@
+name: Documentation
+description: Something in the docs is missing, wrong, out of date or unclear.
+title: "[Docs]: "
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve the docs. For a bug in the code itself, use the Bug report form instead.
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the open and closed issues, and this problem is not reported yet.
+          required: true
+        - label: I checked the latest version of the docs on main.
+          required: true
+  - type: input
+    id: location
+    attributes:
+      label: Where
+      description: The file, section or URL. A link to the exact line is best.
+      placeholder: README.md, section "Install"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of problem
+      options:
+        - Missing information
+        - Wrong or out of date
+        - Unclear or hard to follow
+        - Broken link or example
+        - Typo or formatting
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: Quote the current text if it helps. Say what you tried to do and where the docs let you down.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested fix
+      description: The text you would expect, or what should be added. A rough draft is fine.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Your setup, if the docs differ from what you saw, and anything you already tried.

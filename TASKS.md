@@ -10,3 +10,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Turn on private vulnerability reporting, which SECURITY.md relies on (#11)
 - [x] Claude Code hooks, starting with a guard against commits on `main` (#15)
 - [x] Branch protection on `main`: PR and both checks required, admins included, no force pushes (#15)
+- [x] Documentation issue form (#16)

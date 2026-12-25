@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
+# every subagent file in agents/ has a name, a description and the Explore-only hook,
 # and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,6 +50,39 @@ git ls-files -z | perl -0 -e '
   }
   exit $bad;
 ' || status=1
+
+# Subagent files in agents/: Claude Code skips a file without frontmatter or a description,
+# and a name that differs from the file name makes the agent hard to find. Without the
+# explore-only.pl hook, an agent could start any other agent. README.md is docs.
+while IFS= read -r -d '' file; do
+  [ "$(basename "$file")" = README.md ] && continue
+  # Print the name, the description and whether the hook is wired in, from the frontmatter only,
+  # after a first line that says it is closed; nothing if it is missing or unclosed.
+  front=$(awk '
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { closed = 1; exit }
+    /^name:/        { sub(/^name:[ \t]*/, "");        name = $0 }
+    /^description:/ { sub(/^description:[ \t]*/, ""); desc = $0 }
+    /explore-only\.pl/ { hook = 1 }
+    END { if (closed) printf "closed\n%s\n%s\n%s\n", name, desc, hook }
+  ' "$file")
+  if [ -z "$front" ]; then
+    echo "$file: no frontmatter; start the file with --- lines around name and description"
+    status=1; continue
+  fi
+  name=$(printf '%s\n' "$front" | sed -n 2p)
+  desc=$(printf '%s\n' "$front" | sed -n 3p)
+  hook=$(printf '%s\n' "$front" | sed -n 4p)
+  if [ "$name" != "$(basename "$file" .md)" ]; then
+    echo "$file: name '$name' does not match the file name"; status=1
+  fi
+  if [ -z "$desc" ]; then
+    echo "$file: missing description; Claude uses it to decide when to delegate"; status=1
+  fi
+  if [ -z "$hook" ]; then
+    echo "$file: no explore-only.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
+  fi
+done < <(git ls-files -z -- 'agents/*.md')
 
 # Claude Code reads a permission rule that ends in :* as the old prefix syntax. If the rule has
 # another * before that, the * stops being a wildcard and the rule matches almost nothing.

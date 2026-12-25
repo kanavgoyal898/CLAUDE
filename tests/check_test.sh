@@ -69,6 +69,24 @@ dangling_symlink() { ln -s nowhere.md dangling.md; }
 submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init; }
 # skip-worktree keeps the final git add -A from staging the deletion.
 missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index --skip-worktree gone.md; rm gone.md; }
+# Subagent files: frontmatter between --- lines, a name equal to the file name, a description.
+# Every agent wires in hooks/explore-only.pl, so it can start no agent but Explore.
+HOOK_FM='hooks:\n  PreToolUse:\n    - matcher: Agent\n      hooks:\n        - type: command\n          command: "$HOME/.claude/agents/../hooks/explore-only.pl"\n'
+agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n$HOOK_FM---\nBody.\n" > "agents/$3.md"; }
+agent_no_hook()    { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nBody.\n' > agents/qa-engineer.md; }
+# The hook named only in the body, after the closing ---, does not count.
+agent_hook_body()  { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nhooks/explore-only.pl\n' > agents/qa-engineer.md; }
+agent_ok()         { agent qa-engineer "Writes tests." qa-engineer; }
+agent_wrong_name() { agent qa "Writes tests." qa-engineer; }
+agent_no_desc()    { mkdir -p agents; printf -- '---\nname: qa-engineer\n---\nBody.\n' > agents/qa-engineer.md; }
+agent_empty_desc() { agent qa-engineer "" qa-engineer; }
+agent_no_front()   { mkdir -p agents; printf 'name: qa-engineer\ndescription: x\n' > agents/qa-engineer.md; }
+agent_unclosed()   { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\nBody.\n' > agents/qa-engineer.md; }
+# Keys in the body, after the closing ---, must not count.
+agent_body_keys()  { mkdir -p agents; printf -- '---\ndescription: x\n---\nname: qa-engineer\n' > agents/qa-engineer.md; }
+agent_readme()     { mkdir -p agents; printf '# Agents\n' > agents/README.md; }
+# A closed frontmatter with none of the keys is reported as missing keys, not missing frontmatter.
+agent_other_keys() { mkdir -p agents; printf -- "---\ncolor: red\n---\nBody.\n" > agents/qa-engineer.md; }
 # Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
 # being a wildcard. A :* followed by more text is a plain wildcard.
 rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
@@ -100,6 +118,17 @@ expect 0 "symlink passes"                       symlink_file
 expect 0 "dangling symlink passes"              dangling_symlink
 expect 0 "submodule passes"                     submodule
 expect 1 "missing tracked file fails"           missing_file     "gone.md: tracked but missing"
+expect 0 "valid agent file passes"              agent_ok
+expect 1 "agent name must match file name"      agent_wrong_name "agents/qa-engineer.md: name 'qa' does not match the file name"
+expect 1 "agent without description fails"      agent_no_desc    "agents/qa-engineer.md: missing description"
+expect 1 "agent with empty description fails"   agent_empty_desc "agents/qa-engineer.md: missing description"
+expect 1 "agent without frontmatter fails"      agent_no_front   "agents/qa-engineer.md: no frontmatter"
+expect 1 "agent with unclosed frontmatter fails" agent_unclosed  "agents/qa-engineer.md: no frontmatter"
+expect 1 "agent keys in the body do not count"  agent_body_keys  "name '' does not match"
+expect 0 "agents/README.md is not an agent"     agent_readme
+expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
+expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
+expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
 expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
 expect 0 "a :* inside a rule passes"            rule_wildcard
 expect 0 "a :* outside a quoted rule passes"    rule_in_table

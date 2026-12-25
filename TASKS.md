@@ -15,4 +15,5 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Secrets check hook (#18)
 - [x] Commit message hook: conventional prefix and Co-Authored-By trailer (#19)
 - [x] Ask-first permission rules for force pushes, repo changes, releases and publishing (#20)
-- [x] Fix the delete-push ask rule, which never matched
+- [x] Subagents for product, architecture, engineering roles, research, QA, review and security (#21)
+- [x] Fix the delete-push ask rule, which never matched (#22)

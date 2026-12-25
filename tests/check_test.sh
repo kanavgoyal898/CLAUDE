@@ -64,6 +64,8 @@ lessons_ok()       { lessons '## Lessons' '## Patterns' '## Anti-patterns'; }
 lessons_missing()  { mkdir -p templates; printf 'x\n' > templates/LOG.md; }
 lessons_order()    { lessons '## Patterns' '## Lessons' '## Anti-patterns'; }
 lessons_no_anti()  { lessons '## Lessons' '## Patterns'; }
+lessons_bare()     { mkdir -p templates; printf '# Lessons\n' > templates/LESSONS.md; mkdir hooks; printf 'x\n' > hooks/bad.pl; }
+lessons_crlf()     { mkdir -p templates; printf '# Lessons\r\n## Lessons\r\n## Patterns\r\n## Anti-patterns\r\n' > templates/LESSONS.md; }
 lessons_at_root()  { lessons_ok; printf '# Lessons\n' > LESSONS.md; }
 two_emoji_lines()  { printf 'a\nb\n\xf0\x9f\x9a\x80\n\xe2\x8f\xb0\n' > a.md; }
 # "hi " then a rocket (surrogate pair D83D DE80), little-endian with a byte order mark.
@@ -218,6 +220,9 @@ expect 0 "a lessons template with its sections passes" lessons_ok
 expect 1 "templates without LESSONS.md fail"   lessons_missing  "templates/LESSONS.md: missing"
 expect 1 "lessons sections out of order fail"  lessons_order    "templates/LESSONS.md: needs the sections"
 expect 1 "a lessons section missing fails"     lessons_no_anti  "templates/LESSONS.md: needs the sections"
+expect 1 "a template with no sections still reports" lessons_bare "templates/LESSONS.md: needs the sections"
+expect 1 "later checks run after a bare template" lessons_bare  "hooks/bad.pl"
+expect 0 "a template with CRLF line ends passes" lessons_crlf
 expect 1 "a LESSONS.md at the repo root fails" lessons_at_root  "LESSONS.md: this repo keeps no LESSONS.md"
 expect 0 "a verb-object hook with a test passes" hook_ok
 expect 1 "a one-word hook name fails"           hook_one_word    "hooks/emoji.pl: name must be a verb and an object"

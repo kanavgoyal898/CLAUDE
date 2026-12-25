@@ -183,7 +183,7 @@ if [ -n "$(git ls-files -- templates/)" ]; then
   if ! git ls-files --error-unmatch -- templates/LESSONS.md > /dev/null 2>&1; then
     echo "templates/LESSONS.md: missing; the retro skill starts a project's LESSONS.md from it"; status=1
   else
-    got=$(grep -E "^($LESSONS_SECTIONS)\$" templates/LESSONS.md | paste -sd '|' -)
+    got=$(tr -d '\r' < templates/LESSONS.md | { grep -E "^($LESSONS_SECTIONS)\$" || true; } | paste -sd '|' -)
     if [ "$got" != "$LESSONS_SECTIONS" ]; then
       echo "templates/LESSONS.md: needs the sections '## Lessons', '## Patterns' and '## Anti-patterns', in that order"; status=1
     fi

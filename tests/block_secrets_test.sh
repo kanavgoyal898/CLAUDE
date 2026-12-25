@@ -99,6 +99,7 @@ fresh c3;  stage id_rsa.pub 'ssh-ed25519 AAAA'
            expect 0 "a public key runs"                         "git commit -m ok"
 fresh c4;  stage .env 'X=1'; git_q -C "$repo" commit -q -m old; git -C "$repo" rm -q .env
            expect 0 "deleting a tracked .env runs"              "git commit -m ok"
+fresh b1;  expect 2 "a token in a body file the command writes is blocked" "cat > $tmp/new.md <<'EOF'"$'\n'"token $github"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new.md"
 fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # block-secrets: allow"
            expect 0 "a marked line in a test file runs"      "git commit -m ok"
 fresh c5b; mkdir "$repo/tests"; stage tests/old.py "fake = '$aws'  # no-secrets: allow"

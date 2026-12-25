@@ -208,10 +208,13 @@ sub read_raw {
 sub scan_file {
     my ($s, $path, $ctx, $what) = @_;
     my $file = BashCommand::resolve($ctx->{dir}, $path, $ctx->{vars});
-    # A file the subshell rule made unknown cannot be found, so fail closed.
-    $s->{on}{unknown}->($what)
-        if !defined $file && (!defined $ctx->{dir} || BashCommand::depends_on_unknown($path, $ctx->{vars}));
-    return unless defined $file && -f $file;
+    # A path only the shell knows, such as F=$(mktemp), or one the subshell rule made unknown,
+    # cannot be read, so fail closed.
+    $s->{on}{unknown}->($what) unless defined $file;
+    # A file this same command writes, as with cat > body.md <<EOF, does not exist yet: its
+    # text can only be in the command, so check all of it.
+    return $s->{on}{text}->($what, $s->{command}) unless -e $file;
+    return unless -f $file;
     my $text = decode_text(read_raw($file) // '');
     $s->{on}{text}->($what, $text) if defined $text;
 }

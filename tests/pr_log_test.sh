@@ -65,8 +65,12 @@ expect 0 "a stacked branch passes against main"        wt-stacked   'gh pr creat
 expect 2 "a stacked branch is blocked on its own base" wt-stacked   'gh pr create --base feat/logged -t x -b y'
 expect 2 "-B gives the base too"                       wt-stacked   'gh pr create -B feat/logged -t x -b y'
 expect 2 "--base= gives the base too"                  wt-stacked   'gh pr create --base=feat/logged -t x -b y'
+expect 2 "-B attached gives the base too"             wt-stacked   'gh pr create -Bfeat/logged -t x -b y'
+expect 2 "-B= gives the base too"                      wt-stacked   'gh pr create -B=feat/logged -t x -b y'
 expect 0 "--head picks the branch to check"            wt-unlogged  'gh pr create --head feat/logged -t x -b y'
 expect 0 "-H with an owner prefix"                     wt-unlogged  'gh pr create -H someone:feat/logged -t x -b y'
+expect 0 "-H attached picks the branch"              wt-unlogged  'gh pr create -Hfeat/logged -t x -b y'
+expect 0 "--head= picks the branch"                   wt-unlogged  'gh pr create --head=feat/logged -t x -b y'
 expect 2 "the base comes from origin/HEAD in a clone"  clone        'gh pr create -t x -b y'
 expect 0 "a logged branch in a clone passes"           clone2       'gh pr create -t x -b y'
 expect 2 "cd into the repo is followed"                not-a-repo   "cd $tmp/wt-unlogged && gh pr create -t x -b y"

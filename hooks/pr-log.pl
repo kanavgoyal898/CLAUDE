@@ -56,16 +56,16 @@ sub check {
     exit 2;
 }
 
-# The --base and --head values of gh pr create, in any of the forms gh accepts.
+# The --base and --head values of gh pr create: as a separate word, after =, or attached to -B or -H.
 sub flags {
     my @args = @_;
     my ($base, $head);
     while (@args) {
         my $arg = shift @args;
         if    ($arg eq '--base' || $arg eq '-B') { $base = shift @args }
-        elsif ($arg =~ /^--base=(.*)$/s)         { $base = $1 }
+        elsif ($arg =~ /^(?:--base=|-B=?)(.+)$/s) { $base = $1 }   # --base=x, -Bx, -B=x
         elsif ($arg eq '--head' || $arg eq '-H') { $head = shift @args }
-        elsif ($arg =~ /^--head=(.*)$/s)         { $head = $1 }
+        elsif ($arg =~ /^(?:--head=|-H=?)(.+)$/s) { $head = $1 }
     }
     $head =~ s/^[^:]+:// if defined $head;              # owner:branch -> branch
     return ($base, $head);

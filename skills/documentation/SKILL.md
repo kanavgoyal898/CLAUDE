@@ -37,9 +37,13 @@ one kind of doc that fits what they need, and keep kinds apart:
 
 ## 3. Verify what you show
 
-- Take each command from the code or its tests, and run it in a scratch folder or a scratch
-  clone to capture the real output. Never invent output; if you cannot run it, write a
-  placeholder marked "not run" and list the command in your report.
+- Take each command from the code or its tests. Run it to capture the real output only when it
+  is read-only, local and free, such as `--help`, `--version` or a dry run you have read the code
+  of, in a scratch folder or a scratch clone. A scratch folder does not stop network calls, a
+  deploy, a write to a real database or a change under `$HOME`, and launchers such as `npx` or
+  `make` can download or build first. Every other command stays "not run".
+- Never invent output. Where you did not run a command, write a placeholder marked "not run"
+  and list the command in your report, for the user to approve.
 - A configuration reference lists every key with its type, default and an example, and matches
   `.env.example` or the config file.
 - Read the target of every link and anchor you add.
@@ -51,8 +55,8 @@ one kind of doc that fits what they need, and keep kinds apart:
 - Use numbered steps for tasks, tables for reference facts, and Mermaid diagrams for structure
   or flow that is easier to see than to read.
 - Comments explain why, never what the code already says. Leave comments and docstrings that
-  tools read (lint and type directives, build lines, doctests, CLI help text) alone, unless the
-  change is checked by running the tests.
+  tools read (lint and type directives, build lines, doctests, CLI help text) alone. When one is
+  wrong, report the change it needs, so whoever can run the tests makes it and runs them.
 - No emoji. Never put secrets or personal data in examples; use placeholders.
 
 ## 5. Check for drift

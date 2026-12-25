@@ -62,7 +62,15 @@ When it blocks, it names the file, the line and the code point.
 
 It names the file, the line and the kind of secret, but never prints the secret. For a fake key in a test file, add the comment `no-secrets: allow` on that line. The marker counts only in test folders and test files, never in commit messages, `gh` text or other files, so Claude cannot use it to wave a real key through.
 
-All three hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
+`hooks/commit-message.pl` backs up the rule "conventional commits". It blocks `git commit` when the message:
+
+- does not start with a type from `templates/.gitmessage` (`feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `chore`), with an optional scope and `!`, then `: ` and a summary
+- has a subject over 72 characters
+- has no `Co-Authored-By: Claude ... <noreply@anthropic.com>` trailer
+
+It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <<'EOF' ... EOF)`. A trailer added with `--trailer` counts. It also checks the type and length of a `gh pr create` or `gh pr edit` title and a `gh pr merge` subject, because they become the squash commit's subject. It skips commits with no message (`--amend --no-edit`), `--fixup` and `--squash` commits, messages the shell builds such as `$(cat msg.txt)` or `"$VAR"` (a `$` in single quotes is plain text and is checked), and repos with no remote, so throwaway test repos can commit freely. If you turn off Claude Code's commit attribution, drop the trailer check.
+
+All four hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
@@ -75,7 +83,8 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
         "hooks": [
           { "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/no-emoji.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/no-secrets.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/no-secrets.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/commit-message.pl" }
         ]
       }
     ]
@@ -128,12 +137,13 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all three hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
 tests/guard_main_test.sh
 tests/no_emoji_test.sh
 tests/no_secrets_test.sh
+tests/commit_message_test.sh
 scripts/check.sh
 ```

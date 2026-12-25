@@ -81,6 +81,9 @@ sub segments {
         push @segments, $cur if @{ $cur->{words} };
         $cur = $new_segment->();
     };
+    # Depth of (( )) arithmetic. A wrong count only stops heredoc bodies from being skipped,
+    # so they are read as commands: that can block more, never less.
+    my $arith = 0;
     my $i = 0;
     my $n = length $s;
     while ($i < $n) {
@@ -107,7 +110,18 @@ sub segments {
             $word .= $next unless $next eq "\n";
             $in_word = 1 unless $next eq "\n";
             $i += 2;
-        } elsif (substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
+        } elsif (substr($s, $i, 3) eq '<<<') {          # a here-string reads one word, no body
+            $finish_word->();
+            $i += 3;
+        } elsif (substr($s, $i, 2) eq '((') {           # $(( or ((: << in here is a shift
+            $arith++;
+            $finish_segment->();
+            $i += 2;
+        } elsif (substr($s, $i, 2) eq '))') {
+            $arith-- if $arith;
+            $finish_segment->();
+            $i += 2;
+        } elsif (!$arith && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
             push @heredocs, [$2, $cur];                  # the body starts after this line
             $i += length $&;
         } elsif ($c eq "\n") {

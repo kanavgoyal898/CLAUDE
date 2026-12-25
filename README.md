@@ -212,7 +212,7 @@ Rerun it after a new skill is added. To remove one, delete its link in `~/.claud
 - `git commit` while the repo is on `main` or `master`
 - `git push` that would update `main` or `master`, including `HEAD:main`, `+x:main` and `--mirror`
 
-It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. It reads quotes and heredocs, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch.
+It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. It reads quotes and heredocs, and tells them apart from here-strings (`<<<`) and `<<` shifts in `(( ))`, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch.
 
 `hooks/no-emoji.pl` backs up the rule "no emoji anywhere". It uses the same emoji test as `scripts/check.sh`, so text symbols such as check marks and arrows pass. It blocks:
 

@@ -68,6 +68,12 @@ expect 2 "--git-dir with a space is blocked"           on-feature "git --git-dir
 expect 2 "--config-env does not hide the command"      not-a-repo "git --config-env foo.bar=X -C $tmp/on-main commit -m x"
 expect 2 "a variable set earlier is followed"          not-a-repo "R=$tmp/on-main; cd \"\$R\" && git commit -m x"
 expect 2 "an unknown repo path is blocked"             not-a-repo 'cd "$(mktemp -d)" && git commit -m x'
+# Review findings: a here-string or an arithmetic shift is not a heredoc, so later lines are commands.
+expect 2 "a command after a here-string is blocked"   on-main    $'grep a <<<foo\ngit commit -m x'
+expect 2 "a quoted here-string is not a heredoc"     on-main    $'cat <<< "EOF"\ngit commit -m x'
+expect 2 'a command after $((1<<2)) is blocked'     on-main    $'echo $((1<<2))\ngit commit -m x'
+expect 2 "a command after ((x<<2)) is blocked"     on-main    $'((x = 1<<2))\ngit commit -m x'
+expect 0 "a heredoc after arithmetic still works"  on-main    $'echo $((1<<2)); cat <<EOF\ngit commit -m x\nEOF'
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

@@ -52,6 +52,6 @@ One entry for each PR a session opens, newest at the end.
 
 ## 2026-12-25: Commit message hook (#19)
 
-- Done: added `hooks/commit-message.pl`, which checks the type, subject length and Co-Authored-By trailer of commit messages, and the type and length of PR titles and squash subjects, with 28 tests in CI.
+- Done: added `hooks/commit-message.pl`, which checks the type, subject length and Co-Authored-By trailer of commit messages, and the type and length of PR titles and squash subjects, with 38 tests in CI.
 - Learned: run against the last 18 commits on main, it passes 17 and blocks #3, which really has no trailer. Throwaway repos with no remote are skipped, so test setups can still run `git commit -m init`.
-- Failed: a first sanity loop piped the hook into `head`, so `$?` was always 0; rerun without the pipe.
+- Failed: a first sanity loop piped the hook into `head`, so `$?` was always 0; rerun without the pipe. Review then found five gaps: `-unormal` and `-S<keyid>` were read as `-m` and `-C`, `-F` ignored `git -C`, `--trailer` did not count, `-F` subjects were measured in bytes, and a `$` in single quotes made a message look shell-built. `BashCommand.pm` now records per word whether the shell expands it. Each gap got a failing test first.

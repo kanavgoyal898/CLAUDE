@@ -47,6 +47,21 @@ fresh b12; expect 2 "a bad PR title is blocked"               "gh pr create --ti
 fresh b13; expect 2 "a bad squash subject is blocked"         "gh pr merge 3 --squash --subject \"x\""
 fresh b14; expect 2 "a long PR title is blocked"              "gh pr edit 3 -t \"$long\""
 
+# Review findings on #19.
+fresh r1;  expect 0 "-unormal is not read as -m"              "git commit -unormal -m \"feat: x\" -m \"$trailer\""
+fresh r2;  expect 2 "-S<keyid> does not skip the check"       "git commit -SABCDEF12 -m \"oops\" -m \"$trailer\""
+fresh r3;  mkdir "$repo/sub"; printf 'bad\n' > "$repo/m.txt"; printf 'feat: x\n\n%s\n' "$trailer" > "$repo/sub/m.txt"
+           expect 0 "-F follows git -C"                       "git -C sub commit -F m.txt"
+fresh r4;  mkdir "$repo/sub"; printf 'feat: x\n\n%s\n' "$trailer" > "$repo/m.txt"; printf 'bad\n' > "$repo/sub/m.txt"
+           expect 2 "-F under git -C reads that folder"       "git -C sub commit -F m.txt"
+fresh r5;  expect 0 "a --trailer counts"                      "git commit -m \"feat: x\" --trailer \"$trailer\""
+fresh r6;  expect 0 "a --trailer= with = counts"              "git commit -m \"feat: x\" --trailer=\"Co-Authored-By=Claude <noreply@anthropic.com>\""
+fresh r7;  printf 'feat: %s\n\n%s\n' "$(printf '\xe2\x80\x94%.0s' {1..30})" "$trailer" > "$tmp/dash.txt"
+           expect 0 "a -F subject is counted in characters"   "git commit -F $tmp/dash.txt"
+fresh r8;  expect 2 "a single-quoted \$ is still checked"     "git commit -m 'oops \$HOME' -m \"$trailer\""
+fresh r9;  expect 0 "a good single-quoted \$ runs"            "git commit -m 'fix: quote \$HOME in paths' -m \"$trailer\""
+fresh r10; expect 2 "an escaped \$ is still checked"          "git commit -m \"oops \\\$5\" -m \"$trailer\""
+
 fresh g1;  expect 0 "a good message runs"                     "git commit -m \"feat: add x\" -m \"$trailer\""
 fresh g2;  expect 0 "a good heredoc runs"                     "$(heredoc $'fix: handle y\n\nWhy it is needed.\n\n'"$trailer")"
 fresh g3;  expect 0 "a scope and ! run"                       "git commit -m \"feat(hooks)!: drop v1\" -m \"$trailer\""

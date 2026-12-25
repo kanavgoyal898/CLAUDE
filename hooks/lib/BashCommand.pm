@@ -26,10 +26,11 @@ sub read_input {
     return ($command, $input->{cwd} // getcwd());
 }
 
-# Each simple command as { words => [...], heredoc => text, dir => folder or undef,
-# vars => {...} }, with assignments and wrapper words removed and cd applied. heredoc holds
-# the bodies of heredocs the command reads. dir is undef once a cd goes somewhere the hook
-# cannot know.
+# Each simple command as { words => [...], expands => [...], heredoc => text, dir => folder
+# or undef, vars => {...} }, with assignments and wrapper words removed and cd applied.
+# expands holds one flag per word: true when the shell would expand something in it, such
+# as $HOME or $(cmd) outside single quotes. heredoc holds the bodies of heredocs the command
+# reads. dir is undef once a cd goes somewhere the hook cannot know.
 sub commands {
     my ($command, $dir) = @_;
     my $prev_dir = $dir;
@@ -54,24 +55,31 @@ sub commands {
             ($prev_dir, $dir) = ($dir, $new);
             next;
         }
-        push @out, { words => \@w, heredoc => $seg->{heredoc}, dir => $dir, vars => {%vars} };
+        # Words are only ever removed from the front, so the flags of the rest are the last ones.
+        my @expands = @{ $seg->{expands} }[-@w .. -1];
+        push @out, { words => \@w, expands => \@expands, heredoc => $seg->{heredoc}, dir => $dir,
+                     vars => {%vars} };
     }
     return @out;
 }
 
-# Split a command into simple commands, each { words => [unquoted words], heredoc => text }.
-# Separators count only outside quotes. Top-level heredoc bodies are not read as commands:
-# each body is kept as text on the command that reads it.
+# Split a command into simple commands, each { words => [unquoted words], expands => [flags],
+# heredoc => text }. Separators count only outside quotes. Top-level heredoc bodies are not
+# read as commands: each body is kept as text on the command that reads it.
 sub segments {
     my ($s) = @_;
     my (@segments, @heredocs);
-    my $cur = { words => [], heredoc => '' };
-    my ($word, $in_word) = ('', 0);
-    my $finish_word = sub { push @{ $cur->{words} }, $word if $in_word; ($word, $in_word) = ('', 0) };
+    my $new_segment = sub { { words => [], expands => [], heredoc => '' } };
+    my $cur = $new_segment->();
+    my ($word, $in_word, $expands) = ('', 0, 0);
+    my $finish_word = sub {
+        if ($in_word) { push @{ $cur->{words} }, $word; push @{ $cur->{expands} }, $expands }
+        ($word, $in_word, $expands) = ('', 0, 0);
+    };
     my $finish_segment = sub {
         $finish_word->();
         push @segments, $cur if @{ $cur->{words} };
-        $cur = { words => [], heredoc => '' };
+        $cur = $new_segment->();
     };
     my $i = 0;
     my $n = length $s;
@@ -88,6 +96,7 @@ sub segments {
             while ($i < $n && substr($s, $i, 1) ne '"') {
                 my $d = substr($s, $i, 1);
                 if ($d eq '\\' && $i + 1 < $n) { $word .= substr($s, $i + 1, 1); $i += 2; next }
+                $expands = 1 if $d eq '$' || $d eq '`';
                 $word .= $d;
                 $i++;
             }
@@ -118,6 +127,7 @@ sub segments {
             $finish_word->();
             $i++;
         } else {
+            $expands = 1 if $c eq '$' || $c eq '`';
             $word .= $c;
             $in_word = 1;
             $i++;

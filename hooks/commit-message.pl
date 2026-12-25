@@ -13,6 +13,7 @@ use warnings;
 use FindBin;
 use lib "$FindBin::RealBin/lib";
 use BashCommand;
+use Encode qw(decode);
 
 my $TYPES = 'feat|fix|docs|refactor|test|ci|chore';     # the types in templates/.gitmessage
 my $SUBJECT = qr/^(?:$TYPES)(?:\([^()\s]+\))?!?: \S/;
@@ -25,6 +26,8 @@ my %SHORT_VALUE = map { $_ => 1 } qw(m F C c t);
 my %LONG_VALUE = map { $_ => 1 } qw(--message --file --reuse-message --reedit-message --template
     --author --date --fixup --squash --trailer --cleanup --pathspec-from-file);
 my %GIT_WRITES_MESSAGE = map { $_ => 1 } qw(C c --reuse-message --reedit-message --fixup --squash);
+# Short options whose value is optional and must be attached, so the rest of the group is it.
+my %OPTIONAL_VALUE = map { $_ => 1 } qw(u S);
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
 for my $cmd (BashCommand::commands($command, $cwd)) {
@@ -33,7 +36,7 @@ for my $cmd (BashCommand::commands($command, $cwd)) {
         my $git = BashCommand::git_parts($cmd);
         check_commit($cmd, $git) if ($git->{sub} // '') eq 'commit';
     } elsif ($w[0] =~ m{(?:^|/)gh$} && @w >= 3 && $w[1] eq 'pr' && $w[2] =~ /^(?:create|edit|merge)$/) {
-        check_gh(@w);
+        check_gh($cmd);
     }
 }
 exit 0;
@@ -44,33 +47,43 @@ sub check_commit {
     return unless @where;                                # not a repo: git itself will fail
     return unless length BashCommand::git_out(\@where, 'remote');
 
+    # The words after the subcommand, each with its flag from BashCommand: does the shell
+    # expand something in it?
     my @rest = @{ $git->{rest} };
-    my @parts;                                           # the message, one -m paragraph each
+    my @exp = @{ $cmd->{expands} }[-@rest .. -1];
+    my $next = sub { (shift @rest, shift @exp) };
+    my (@parts, @trailers);                              # the message, one -m paragraph each
     while (@rest) {
-        my $arg = shift @rest;
+        my ($arg, $arg_exp) = $next->();
         last if $arg eq '--';
-        my ($opt, $value);
+        my ($opt, $value, $value_exp) = (undef, undef, $arg_exp);
         if ($arg =~ /^(--[^=]+)=(.*)$/s) { ($opt, $value) = ($1, $2) }
-        elsif ($arg =~ /^--/)            { $opt = $arg; $value = shift @rest if $LONG_VALUE{$arg} }
+        elsif ($arg =~ /^--/) { $opt = $arg; ($value, $value_exp) = $next->() if $LONG_VALUE{$arg} }
         elsif ($arg =~ /^-(.+)$/s) {                     # a group of short options, such as -am
             my @chars = split //, $1;
             while (@chars) {
                 my $c = shift @chars;
+                last if $OPTIONAL_VALUE{$c};             # -unormal, -S<keyid>: the rest is its value
                 next unless $SHORT_VALUE{$c};
-                ($opt, $value) = ($c, @chars ? join('', @chars) : shift @rest);
+                $opt = $c;
+                if (@chars) { $value = join '', @chars } else { ($value, $value_exp) = $next->() }
                 last;
             }
         }
         next unless defined $opt;
         return if $GIT_WRITES_MESSAGE{$opt};
         if ($opt eq 'm' || $opt eq '--message') {
-            my $text = literal($value);
+            my $text = literal($value, $value_exp);
             return unless defined $text;
             push @parts, $text;
         } elsif ($opt eq 'F' || $opt eq '--file') {
-            my $text = message_file($value, $cmd);
+            my $text = message_file($value, $cmd, $git);
             return unless defined $text;
             push @parts, $text;
+        } elsif ($opt eq '--trailer') {
+            my $text = literal($value, $value_exp) // '';
+            $text =~ s/^([^:=]+?)\s*[:=]\s*/$1: /;       # git accepts "key=value" too
+            push @trailers, $text;
         }
     }
     return unless @parts;                                # no message: --no-edit or an editor
@@ -79,19 +92,20 @@ sub check_commit {
     block('the commit message has no Co-Authored-By: Claude trailer',
           "End it with a blank line and the attribution line, for example:\n"
         . "  Co-Authored-By: Claude <model> <noreply\@anthropic.com>")
-        unless $message =~ $TRAILER;
+        unless join("\n", $message, @trailers) =~ $TRAILER;
 }
 
 sub check_gh {
-    my (@w) = @_;
+    my ($cmd) = @_;
+    my @w = @{ $cmd->{words} };
     my $flag = $w[2] eq 'merge' ? qr/^(?:--subject|-t)$/ : qr/^(?:--title|-t)$/;
     my $long = $w[2] eq 'merge' ? '--subject' : '--title';
     for (my $j = 3; $j < @w; $j++) {
-        my $value;
-        if ($w[$j] =~ $flag)                { $value = $w[$j + 1] }
-        elsif ($w[$j] =~ /^\Q$long\E=(.*)$/s) { $value = $1 }
+        my ($value, $exp);
+        if ($w[$j] =~ $flag)                  { ($value, $exp) = ($w[$j + 1], $cmd->{expands}[$j + 1]) }
+        elsif ($w[$j] =~ /^\Q$long\E=(.*)$/s) { ($value, $exp) = ($1, $cmd->{expands}[$j]) }
         next unless defined $value;
-        my $text = literal($value);
+        my $text = literal($value, $exp);
         check_subject("the PR $w[2] title", $text) if defined $text;
     }
 }
@@ -99,23 +113,24 @@ sub check_gh {
 # A message word as the shell will pass it, or undef when only the shell knows it. The usual
 # "$(cat <<'EOF' ... EOF)" form gives the heredoc body.
 sub literal {
-    my ($value) = @_;
+    my ($value, $expands) = @_;
     return undef unless defined $value;
     return $3 if $value =~ /\A\$\(cat\s+<<-?\s*(['"]?)(\w+)\1[ \t]*\n(.*?)\n\t*\2[ \t]*\n?\s*\)\z/s;
-    return undef if $value =~ /\$[A-Za-z_{(]|`/;
+    return undef if $expands;
     return $value;
 }
 
+# git -C changes folder before it reads the file, so resolve against the folder git uses.
 sub message_file {
-    my ($path, $cmd) = @_;
+    my ($path, $cmd, $git) = @_;
     return undef unless defined $path;
     if ($path eq '-') { return length $cmd->{heredoc} ? $cmd->{heredoc} : undef }
-    my $file = BashCommand::resolve($cmd->{dir}, $path, $cmd->{vars});
+    my $file = BashCommand::resolve($git->{dir}, $path, $git->{vars});
     return undef unless defined $file && -f $file;
-    open(my $fh, '<', $file) or return undef;
-    my $text = do { local $/; <$fh> } // '';
+    open(my $fh, '<:raw', $file) or return undef;
+    my $raw = do { local $/; <$fh> } // '';
     close $fh;
-    return $text;
+    return decode('UTF-8', $raw);                       # count characters, not bytes
 }
 
 sub check_subject {

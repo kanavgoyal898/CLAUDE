@@ -68,7 +68,7 @@ It names the file, the line and the kind of secret, but never prints the secret.
 - has a subject over 72 characters
 - has no `Co-Authored-By: Claude ... <noreply@anthropic.com>` trailer
 
-It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <<'EOF' ... EOF)`. It also checks the type and length of a `gh pr create` or `gh pr edit` title and a `gh pr merge` subject, because they become the squash commit's subject. It skips commits with no message (`--amend --no-edit`), `--fixup` and `--squash` commits, messages the shell builds such as `$(cat msg.txt)`, and repos with no remote, so throwaway test repos can commit freely. If you turn off Claude Code's commit attribution, drop the trailer check.
+It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <<'EOF' ... EOF)`. A trailer added with `--trailer` counts. It also checks the type and length of a `gh pr create` or `gh pr edit` title and a `gh pr merge` subject, because they become the squash commit's subject. It skips commits with no message (`--amend --no-edit`), `--fixup` and `--squash` commits, messages the shell builds such as `$(cat msg.txt)` or `"$VAR"` (a `$` in single quotes is plain text and is checked), and repos with no remote, so throwaway test repos can commit freely. If you turn off Claude Code's commit attribution, drop the trailer check.
 
 All four hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 

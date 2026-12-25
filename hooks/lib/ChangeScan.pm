@@ -24,6 +24,7 @@ my %PUBLISH_VALUE = (
                           --discussion-category --notes-start-tag -R --repo) },
     'release upload' => { map { $_ => 1 } qw(-R --repo) },
     'gist create'    => { map { $_ => 1 } qw(-d --desc -f --filename) },
+    'gist edit'      => { map { $_ => 1 } qw(-d --desc -f --filename -r --remove) },
 );
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
 
@@ -104,7 +105,7 @@ sub is_gh_text {
     return 1 if $w[1] eq 'api';
     return 0 unless @w >= 3;
     return $GH_TEXT_ACTIONS{$w[2]} if $w[1] eq 'pr' || $w[1] eq 'issue';
-    return 1 if $w[1] eq 'gist' && $w[2] eq 'create';
+    return 1 if $w[1] eq 'gist' && ($w[2] eq 'create' || $w[2] eq 'edit');
     return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit' || $w[2] eq 'upload');
 }
 
@@ -132,38 +133,49 @@ sub scan_gh {
     scan_published($s, $cmd) if !$api && $PUBLISH_VALUE{"$w[1] $w[2]"};
 }
 
-# The files gh release create and upload attach, and the files gh gist create shares. Each
-# one gets the file check, which finds secret files by name; a gist's text is public, so its
-# lines are checked too. A release asset may end in #label, and a glob such as dist/* is
-# expanded here, because the hook runs before the shell does it.
+# The files gh release create and upload attach, and the files gh gist create and gist edit
+# --add share. Each one gets the file check, which finds secret files by name, on the path
+# as written, so a file the command has not made yet is still checked. A gist's text is
+# public gh text, read like a body file, so a test file's allow marker does not count there,
+# and a gist from stdin is checked through the whole command. A release asset may end in
+# #label. Globs and {a,b} lists are expanded here, because the hook runs before the shell
+# does it; ** is blocked, because zsh and bsd_glob read it differently.
 sub scan_published {
     my ($s, $cmd) = @_;
     my @w = @{ $cmd->{words} };
-    my $kind = "$w[1] $w[2]";
-    my $value = $PUBLISH_VALUE{$kind};
-    my @paths;
+    my $value = $PUBLISH_VALUE{"$w[1] $w[2]"};
+    my $gist = $w[1] eq 'gist';
+    my (@paths, @args);
     my $options = 1;
     for (my $j = 3; $j < @w; $j++) {
         my $arg = $w[$j];
         if ($options && $arg eq '--') { $options = 0; next }
+        if ($options && ($arg eq '-a' || $arg eq '--add')) { push @paths, $w[++$j] if defined $w[$j + 1]; next }
+        if ($options && $arg =~ /^(?:-a|--add=)(.+)$/s) { push @paths, $1; next }
         if ($options && $arg =~ /^-./) { $j++ if $value->{$arg}; next }  # --x=y and -xy hold their value
-        push @paths, $arg;
+        push @args, $arg;
     }
-    shift @paths if $w[1] eq 'release';                  # the tag
+    shift @args if $w[1] eq 'release';                   # the tag
+    push @paths, @args unless $w[2] eq 'edit';           # gist edit's own argument is a gist id
+    if ($gist && $w[2] eq 'create' && (!@paths || grep { $_ eq '-' } @paths)) {
+        $s->{on}{text}->('the gist from stdin', $s->{command});
+    }
     for my $path (@paths) {
-        next if $path eq '-';                            # a gist from stdin: the command is checked
-        $path =~ s/#.*\z//s if $w[1] eq 'release';
-        my $abs = BashCommand::resolve($cmd->{dir}, $path, $cmd->{vars});
-        if (!defined $abs) { $s->{on}{unknown}->("the file $path"); next }
-        for my $file ($abs =~ /[*?[]/ ? bsd_glob($abs) : $abs) {
-            next unless -f $file;
-            my $name = $file eq $abs ? $path : $file;
-            $s->{on}{file}->($name);
-            next unless $w[1] eq 'gist';
-            my $text = decode_text(read_raw($file) // '');
-            next unless defined $text;
-            my $n = 0;
-            $s->{on}{line}->($name, ++$n, $_) for split /\n/, $text;
+        next if $path eq '-';
+        $path =~ s/#.*\z//s unless $gist;
+        if ($path =~ m{(?:^|/)\*\*(?:/|\z)}) { $s->{on}{unknown}->("the files $path, since ** expands differently in each shell"); next }
+        my @files = ($path);
+        if ($path =~ /[*?[{]/) {
+            my $base = $cmd->{dir};
+            if (!defined $base && !File::Spec->file_name_is_absolute($path)) { $s->{on}{unknown}->("the files $path"); next }
+            # Glob only the argument: the folder's own name may hold [ or *.
+            (my $quoted = $base // '') =~ s/([\\*?[\]{}])/\\$1/g;
+            my @found = bsd_glob(File::Spec->file_name_is_absolute($path) ? $path : "$quoted/$path");
+            @files = @found if @found;
+        }
+        for my $file (@files) {
+            $s->{on}{file}->($file);
+            scan_file($s, $file, $cmd, "the gist file $file") if $gist;
         }
     }
 }

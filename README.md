@@ -64,6 +64,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `qa-engineer` | Writes failing tests for bugs, plans tests, and checks features end to end |
 | `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
 | `security-engineer` | Finds security flaws in a change or design. Cannot edit |
+| `adversarial-security-engineer` | Proves which weaknesses can be exploited, with working proofs of concept against local code and fakes only. Reports, does not fix |
 | `maintenance-engineer` | Audits a whole repo for dead code, unused dependencies, duplication, stale files and docs drift, and reports a ranked cleanup plan. Cannot edit |
 | `documentation-engineer` | Writes and checks comments, docstrings, READMEs, guides and API, config and architecture docs against the code, and finds drift. Changes docs only, never code behavior |
 
@@ -116,7 +117,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 14 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 15 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
@@ -132,6 +133,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
 | `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
 | `security-engineer` | Security review of a change or threat model of a design |
+| `adversarial-security-engineer` | Proofs of concept that show which weaknesses can be exploited, in the scratchpad, against local code and fakes only |
 | `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
 | `documentation-engineer` | Docs written and checked against the code: comments that explain why, docstrings, READMEs, guides, API and config references, architecture docs, and drift checks. It edits docs, comments and docstrings only; an engineer still updates the docs their own change makes wrong |
 

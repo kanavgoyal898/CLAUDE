@@ -127,7 +127,7 @@ sub scan_gh {
         elsif ($api && ($w[$j] eq '-F' || $w[$j] eq '--field'))  { ($file) = ($w[++$j] // '') =~ /^[^=]*=@(.+)$/s }
         elsif ($api && $w[$j] =~ /^(?:--field=|-F=?)[^=]*=@(.+)$/s) { $file = $1 }
         next unless defined $file;
-        if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
+        if ($file eq '-') { scan_stdin($s, $cmd, $what) }
         else { scan_file($s, $file, $cmd, "the file $file") }
     }
     scan_published($s, $cmd) if !$api && $PUBLISH_VALUE{"$w[1] $w[2]"};
@@ -142,7 +142,8 @@ sub scan_gh {
 # does it; ** is blocked, because zsh and bsd_glob read it differently.
 sub scan_published {
     my ($s, $cmd) = @_;
-    my @w = @{ $cmd->{words} };
+    my ($words) = split_redirects($cmd);
+    my @w = @$words;
     my $value = $PUBLISH_VALUE{"$w[1] $w[2]"};
     my $gist = $w[1] eq 'gist';
     my (@paths, @args);
@@ -157,12 +158,8 @@ sub scan_published {
     }
     shift @args if $w[1] eq 'release' || $w[2] eq 'edit';   # the tag, or the gist id
     push @paths, @args;
-    if ($gist && ($w[2] eq 'create' && !@paths || grep { $_ eq '-' } @paths)) {
-        # Text another command pipes in cannot be read here; a heredoc or echo is in the command.
-        $s->{on}{unknown}->('a gist piped in from another command; write it to a file first')
-            if $s->{command} =~ /(?<![|])\|(?![|])/;
-        $s->{on}{text}->('the gist from stdin', $s->{command});
-    }
+    scan_stdin($s, $cmd, 'the gist from stdin')
+        if $gist && ($w[2] eq 'create' && !@paths || grep { $_ eq '-' } @paths);
     for my $word (@paths) {
         next if $word eq '-';
         my $path = BashCommand::expand($word, $cmd->{vars});
@@ -190,6 +187,47 @@ sub scan_published {
     }
 }
 
+# The words of a command without its redirects, and the file a < redirect feeds its stdin, if
+# any. <<, <<< and <& are not files: a heredoc or a here-string is text in the command.
+sub split_redirects {
+    my ($cmd) = @_;
+    my @w = @{ $cmd->{words} };
+    my (@words, $stdin);
+    for (my $j = 0; $j < @w; $j++) {
+        if ($j > 0 && $w[$j] =~ /^([0-9]*)(<<<|<<-?|<>|<&|>>|>&|>\||&>>|&>|<|>)(.*)$/s) {
+            my ($fd, $op, $target) = ($1, $2, $3);
+            $target = $w[++$j] // '' if !length $target && $op !~ /^<</;
+            $stdin = $target if $op eq '<' && ($fd eq '' || $fd eq '0');
+            next;
+        }
+        push @words, $w[$j];
+    }
+    return (\@words, $stdin);
+}
+
+# Text a command reads on stdin, for a -F - or --body-file - value: the file a < redirect
+# names, or the files a cat before a | reads. A heredoc, a here-string, or echo or printf
+# before a | puts the text in the command, so the whole command is checked. Text any other
+# command pipes in cannot be read here, so it is unknown.
+sub scan_stdin {
+    my ($s, $cmd, $what) = @_;
+    my (undef, $file) = split_redirects($cmd);
+    if (defined $file) { scan_file($s, $file, $cmd, "$what from $file"); return }
+    $s->{on}{text}->($what, $s->{command});
+    return unless $cmd->{piped};
+    my $from = $cmd->{from};
+    my @args = $from ? @{ (split_redirects($from))[0] } : ();
+    my $name = @args ? basename($args[0]) : '';
+    return if $name eq 'echo' || $name eq 'printf';
+    if ($name eq 'cat') {
+        my @files = grep { !/^-/ } @args[1 .. $#args];
+        return scan_stdin($s, $from, $what) unless @files;   # cat < f, or a heredoc
+        scan_file($s, $_, $from, "$what from $_") for @files;
+        return;
+    }
+    $s->{on}{unknown}->("$what, piped in from another command; write it to a file first");
+}
+
 sub scan_commit {
     my ($s, $cmd, $git) = @_;
     $s->{on}{text}->('the commit message', own_text($cmd));   # -m, $(cat <<EOF) and heredocs
@@ -199,7 +237,7 @@ sub scan_commit {
     my $message_file = sub {
         my ($file) = @_;
         return unless defined $file;
-        if ($file eq '-') { $s->{on}{text}->('the commit message', $s->{command}) }  # piped in
+        if ($file eq '-') { scan_stdin($s, $cmd, 'the commit message') }
         else { scan_file($s, $file, $git, "the message file $file") }
     };
     while (@rest) {

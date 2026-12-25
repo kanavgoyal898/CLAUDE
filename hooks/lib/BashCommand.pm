@@ -38,7 +38,9 @@ sub read_input {
 }
 
 # Each simple command as { words => [...], expands => [...], heredoc => text, dir => folder
-# or undef, vars => {...} }, with assignments and wrapper words removed and cd applied.
+# or undef, vars => {...}, piped => 0 or 1, from => command or undef }, with assignments and
+# wrapper words removed and cd applied. piped is 1 when a | feeds the command's stdin, and from
+# is then the simple command before the |, or undef when that is a group or a subshell.
 # expands holds one flag per word: true when the shell would expand something in it, such
 # as $HOME or $(cmd) outside single quotes. heredoc holds the bodies of heredocs the command
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
@@ -64,6 +66,8 @@ sub commands {
     # a ; inside the group refreshes only the group's own start, and its close restores the
     # outer start for the | or & that may follow.
     my @groups;
+    # The command a | after it would feed, and whether the next command reads a pipe.
+    my ($last, $piped, $from) = (undef, 0, undef);
     # As at a ), a value that differs from the snapshot becomes unknown, never the old value.
     my $forget = sub {
         my ($sdir, $sprev, $svars) = @{ $_[0] };
@@ -74,6 +78,8 @@ sub commands {
     };
     for my $seg (segments($command)) {
         if (my $sep = $seg->{sep}) {
+            ($piped, $from) = $sep eq 'pipe' ? (1, $last) : (0, undef);
+            $last = undef;
             $forget->($pipe_start) if $in_pipe || $sep eq 'pipe';
             $forget->($list_start) if $sep eq 'job';
             $in_pipe = $sep eq 'pipe';
@@ -81,6 +87,7 @@ sub commands {
             $list_start = $snap->() if $sep eq 'end' || $sep eq 'job';
             next;
         }
+        $last = undef;
         if ($seg->{open}) {
             if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
             push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe, [@groups]];
@@ -134,7 +141,8 @@ sub commands {
         # Words are only ever removed from the front, so the flags of the rest are the last ones.
         my @expands = @{ $seg->{expands} }[-@w .. -1];
         push @out, { words => \@w, expands => \@expands, heredoc => $seg->{heredoc}, dir => $dir,
-                     vars => {%vars} };
+                     vars => {%vars}, piped => $piped, from => $from };
+        ($last, $piped, $from) = ($out[-1], 0, undef);
     }
     return @out;
 }

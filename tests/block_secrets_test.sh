@@ -182,6 +182,19 @@ fresh p6;  printf 'k = %s\n' "$github" > "$repo/notes.txt"; printf 'X=1\n' > "$r
            expect 2 "a token in a text release asset is blocked"       "gh release upload v1 notes.txt"
 fresh 'p5[2]'; printf 'X=1\n' > "$repo/.env"
            expect 2 "a folder name with [ is not read as a glob"     "gh release upload v1 .env"
+# A body read from stdin: a < redirect, or files cat pipes in, as the merge skill sends a PR body.
+fresh i1;  printf '{"body": "token %s"}\n' "$github" > "$repo/body.json"; printf 'token %s\n' "$github" > "$repo/body.md"
+           printf '{"body": "clean"}\n' > "$repo/clean.json"; printf 'clean body\n' > "$repo/clean.md"
+           expect 2 "a token in a gh api --input redirect is blocked"  "gh api -X PATCH repos/o/r/pulls/1 --input - < body.json"
+           expect 0 "a clean gh api --input redirect runs"             "gh api -X PATCH repos/o/r/pulls/1 --input - < clean.json"
+           expect 2 "a token in a --body-file redirect is blocked"     "gh pr create --title x --body-file - <body.md"
+           expect 2 "a token in a body cat pipes in is blocked"        "cat body.md | gh pr create --title x --body-file -"
+           expect 0 "a clean body cat pipes in runs"                   "cat clean.md | gh pr create --title x --body-file -"
+           expect 0 "a clean body printf pipes in runs"                "printf 'clean\n' | gh pr comment 1 --body-file -"
+           expect 2 "a body a script pipes in is blocked"              "./make-body.sh | gh pr create --title x --body-file -"
+           expect 2 "a token in a commit message redirect is blocked"  "git commit --allow-empty -F - < body.md"
+           expect 2 "a token in a gist redirect is blocked"            "gh gist create - < body.md"
+           expect 0 "a clean gist redirect runs"                       "gh gist create - < clean.md"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

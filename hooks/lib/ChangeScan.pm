@@ -14,8 +14,17 @@ use BashCommand;
 use Encode qw(decode);
 use File::Spec;
 use File::Basename qw(basename);
+use File::Glob qw(bsd_glob);
 
 my %GH_TEXT_ACTIONS = map { $_ => 1 } qw(create edit comment review merge);
+# Options that take a value, for the gh commands that publish files, so the value is not read
+# as a file. Every other option is a flag.
+my %PUBLISH_VALUE = (
+    'release create' => { map { $_ => 1 } qw(-n --notes -F --notes-file -t --title --target
+                          --discussion-category --notes-start-tag -R --repo) },
+    'release upload' => { map { $_ => 1 } qw(-R --repo) },
+    'gist create'    => { map { $_ => 1 } qw(-d --desc -f --filename) },
+);
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
 
 # git commit options whose value follows, so the value is not read as a pathspec.
@@ -95,7 +104,8 @@ sub is_gh_text {
     return 1 if $w[1] eq 'api';
     return 0 unless @w >= 3;
     return $GH_TEXT_ACTIONS{$w[2]} if $w[1] eq 'pr' || $w[1] eq 'issue';
-    return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit');
+    return 1 if $w[1] eq 'gist' && $w[2] eq 'create';
+    return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit' || $w[2] eq 'upload');
 }
 
 # The words and every file the command reads its text from: --body-file or -F for pr and
@@ -118,6 +128,43 @@ sub scan_gh {
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
         else { scan_file($s, $file, $cmd, "the file $file") }
+    }
+    scan_published($s, $cmd) if !$api && $PUBLISH_VALUE{"$w[1] $w[2]"};
+}
+
+# The files gh release create and upload attach, and the files gh gist create shares. Each
+# one gets the file check, which finds secret files by name; a gist's text is public, so its
+# lines are checked too. A release asset may end in #label, and a glob such as dist/* is
+# expanded here, because the hook runs before the shell does it.
+sub scan_published {
+    my ($s, $cmd) = @_;
+    my @w = @{ $cmd->{words} };
+    my $kind = "$w[1] $w[2]";
+    my $value = $PUBLISH_VALUE{$kind};
+    my @paths;
+    my $options = 1;
+    for (my $j = 3; $j < @w; $j++) {
+        my $arg = $w[$j];
+        if ($options && $arg eq '--') { $options = 0; next }
+        if ($options && $arg =~ /^-./) { $j++ if $value->{$arg}; next }  # --x=y and -xy hold their value
+        push @paths, $arg;
+    }
+    shift @paths if $w[1] eq 'release';                  # the tag
+    for my $path (@paths) {
+        next if $path eq '-';                            # a gist from stdin: the command is checked
+        $path =~ s/#.*\z//s if $w[1] eq 'release';
+        my $abs = BashCommand::resolve($cmd->{dir}, $path, $cmd->{vars});
+        if (!defined $abs) { $s->{on}{unknown}->("the file $path"); next }
+        for my $file ($abs =~ /[*?[]/ ? bsd_glob($abs) : $abs) {
+            next unless -f $file;
+            my $name = $file eq $abs ? $path : $file;
+            $s->{on}{file}->($name);
+            next unless $w[1] eq 'gist';
+            my $text = decode_text(read_raw($file) // '');
+            next unless defined $text;
+            my $n = 0;
+            $s->{on}{line}->($name, ++$n, $_) for split /\n/, $text;
+        }
     }
 }
 

@@ -152,6 +152,17 @@ fresh s6;  expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d
 fresh gh1; expect 2 "a token in a gh api field is blocked"      "gh api -X PATCH repos/o/r/pulls/1 -f body=\"key $github\""
 fresh gh2; printf 'notes %s\n' "$github" > "$repo/notes.md"
            expect 2 "a token in a release notes file is blocked" "gh release create v1 --notes-file notes.md"
+# Files that gh release and gh gist publish: assets get the file-name check, gists their text too.
+fresh p1;  mkdir -p "$repo/dist"; printf 'bin\n' > "$repo/dist/app.tar.gz"; printf 'k\n' > "$repo/dist/server.pem"; printf 'X=1\n' > "$repo/.env"
+           expect 2 "a .env release asset is blocked"            "gh release upload v1 $repo/.env"
+           expect 2 "a key file among release assets is blocked" "gh release create v1 dist/app.tar.gz 'dist/server.pem#cert' --notes ok"
+           expect 2 "a key file in a release asset glob is blocked" "gh release upload v1 --clobber dist/*"
+           expect 0 "a plain release asset runs"                 "gh release create v1 dist/app.tar.gz --title v1 --notes ok"
+fresh p2;  printf 'token %s\n' "$github" > "$repo/notes.txt"; printf 'plain notes\n' > "$repo/clean.md"; printf '{}\n' > "$repo/credentials.json"
+           expect 2 "a token in a gist file is blocked"          "gh gist create notes.txt --desc notes"
+           expect 2 "a secret file as a gist is blocked"         "gh gist create --public credentials.json"
+           expect 0 "a clean gist runs"                          "gh gist create -d 'my notes' clean.md"
+           expect 2 "a gist file only the shell knows is blocked" "F=\$(mktemp); gh gist create \$F"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

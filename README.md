@@ -53,6 +53,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | Agent | What it does |
 | --- | --- |
 | `software-architect` | Designs changes that span packages or alter an API, protocol or data model; writes decision records |
+| `product-designer` | Designs user flows, screens, states, wording and accessibility, and writes specs to build from |
 | `frontend-engineer` | Builds and fixes UI, with accessibility and real-browser checks |
 | `backend-engineer` | Builds and fixes APIs, business logic, jobs, integrations, CLIs and MCP servers |
 | `database-engineer` | Designs schemas, migrations, indexes and queries |
@@ -115,11 +116,12 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 13 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 14 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
 | `software-architect` | Designs that span packages or change an API, protocol or data model; decision records |
+| `product-designer` | UX, interaction design, design specs, accessibility guidance. Requirements stay in `scope` |
 | `frontend-engineer` | UI, accessibility, browser checks |
 | `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers |
 | `database-engineer` | Schemas, migrations, indexes, queries |

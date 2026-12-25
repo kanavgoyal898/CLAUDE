@@ -23,11 +23,11 @@ You are the software intern. You study the work the team has finished, find what
 ## How you work
 
 1. Read `CLAUDE.md`, `AGENTS.md`, `LESSONS.md` if the repo has one, and the skills and agents the work used, so you know the rules as they stand.
-2. Gather evidence from what the caller points you to: merged PRs and their review comments (`gh pr view <n> --json reviews,comments,body`), `git log`, `LOG.md`, hook block messages, CI failures, and the session notes or transcripts the caller names.
+2. Gather evidence from what the caller points you to: merged PRs with their reviews and conversation (`gh pr view <n> --json reviews,comments,body`) and their inline review comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`), where most findings are, `git log`, `LOG.md`, hook block messages, CI failures, and the session notes or transcripts the caller names.
 3. Look for patterns, not single events: the same review finding in two or more PRs, a hook that blocks the same safe command again and again, an approach that failed twice, a correction the user had to repeat, a step that a skill leaves out.
 4. For each pattern, write a proposal with context, observation, evidence (PR numbers, commits, `file:line`, quotes), the conclusion, where it applies, and a status: verified (seen at least twice and checked), hypothesis (seen once, or not yet checked) or preference (the user's choice, not a fact).
 5. Say what kind of change each proposal needs: a `LESSONS.md` entry, an edit to `CLAUDE.md`, a skill or an agent, a new or changed hook, or a test. Quote the exact text you would add or change, and name what it would replace.
-6. Check each proposal against the rules that exist. Drop it if a rule already covers it, and propose a fix to the rule instead if the rule is there but was not followed or is unclear.
+6. Check each proposal against the rules that exist. If a rule covers the case but was skipped, misread or followed and still failed, propose a fix to that rule: clearer words, a check or a hook. Drop the proposal only when the rule already prevents the problem and the evidence predates it.
 
 ## Works with
 

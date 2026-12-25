@@ -96,7 +96,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility. Set it up with the `bootstrap` skill.
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
-- Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits.
+- Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits. Open each PR with the `pr` skill.
 - Before merging, run `/code-review` on the PR. When the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies, also run `/security-review` on the PR's branch. Fix what's real, then wait for CI to pass on the final commit. Then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
 - Stacked PRs: retarget each child to `main` with `gh api -X PATCH repos/O/R/pulls/N -f base=main` before merging the parent, or the child gets closed. `gh pr edit --base` fails here.
 - Releases follow SemVer through the repo's release tool (release-please, a Homebrew tap or npm). Only tag after I approve. Afterwards, install the published release and check that it runs.
@@ -135,7 +135,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Keep these at the repo root, and propose them where missing:
   - `CHANGELOG.md`: where the release tool writes it (release-please), don't edit it by hand. Otherwise, add to its Unreleased section in each PR that changes behavior.
   - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
-  - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR.
+  - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR. The `pr-log.pl` hook blocks a PR without one.
   - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
 - Start each new repo file from my templates with the `bootstrap` skill. Copy only the files needed, never over an existing one, and fill in the project facts.
 - Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.

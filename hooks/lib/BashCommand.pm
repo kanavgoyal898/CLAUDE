@@ -50,10 +50,32 @@ sub commands {
     my %vars;
     my (@saved, @out);
     my $too_deep = 0;                                   # opens past MAX_OPEN_SUBSHELLS
+    # Each part of a pipeline, and each list that ends in &, runs in a subshell. These hold the
+    # state where the current pipeline and the current list began, and whether the last
+    # separator was a |.
+    my $snap = sub { [$dir, $prev_dir, {%vars}] };
+    my ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
+    # As at a ), a value that differs from the snapshot becomes unknown, never the old value.
+    my $forget = sub {
+        my ($sdir, $sprev, $svars) = @{ $_[0] };
+        ($dir, $prev_dir) = (undef, undef) unless same($dir, $sdir) && same($prev_dir, $sprev);
+        for my $name (keys %vars, keys %$svars) {
+            $vars{$name} = UNKNOWN_VALUE unless same($vars{$name}, $svars->{$name});
+        }
+    };
     for my $seg (segments($command)) {
+        if (my $sep = $seg->{sep}) {
+            $forget->($pipe_start) if $in_pipe || $sep eq 'pipe';
+            $forget->($list_start) if $sep eq 'job';
+            $in_pipe = $sep eq 'pipe';
+            $pipe_start = $snap->() unless $in_pipe;
+            $list_start = $snap->() if $sep eq 'end' || $sep eq 'job';
+            next;
+        }
         if ($seg->{open}) {
             if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
-            push @saved, [$dir, $prev_dir, {%vars}];
+            push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe];
+            ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
             next;
         }
         if ($seg->{close}) {
@@ -63,13 +85,8 @@ sub commands {
                 next;
             }
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
-            for my $snap (@open) {
-                my ($sdir, $sprev, $svars) = @$snap;
-                ($dir, $prev_dir) = (undef, undef) unless same($dir, $sdir) && same($prev_dir, $sprev);
-                for my $name (keys %vars, keys %$svars) {
-                    $vars{$name} = UNKNOWN_VALUE unless same($vars{$name}, $svars->{$name});
-                }
-            }
+            $forget->($_) for @open;
+            ($pipe_start, $list_start, $in_pipe) = @{ $open[0] }[3 .. 5] if @{ $open[0] } > 3;
             next;
         }
         my @w = @{ $seg->{words} };
@@ -174,6 +191,7 @@ sub segments {
             $i += length $&;
         } elsif ($c eq "\n") {
             $finish_segment->();
+            push @segments, { sep => 'end' };
             $i++;
             for my $h (@heredocs) {                     # skip each body up to its end line
                 my ($delim, $owner) = @$h;
@@ -185,10 +203,20 @@ sub segments {
                 else { $owner->{heredoc} .= $rest }
             }
             @heredocs = ();
+        } elsif (($c eq '&' && ($word =~ /[<>]\z/ || substr($s, $i + 1, 1) eq '>'))
+                 || ($c eq '|' && $word =~ />\z/)) {
+            $word .= $c;                                # >&2, 2>&1, <&3, &> and >| are redirects
+            $in_word = 1;
+            $i++;
         } elsif ($c =~ /[;&|()]/) {
             $finish_segment->();
-            push @segments, { open => 1 } if $c eq '(';
-            push @segments, { close => 1 } if $c eq ')';
+            my $two = substr($s, $i, 2);
+            if ($c eq '(') { push @segments, { open => 1 } }
+            elsif ($c eq ')') { push @segments, { close => 1 } }
+            elsif ($two eq '&&' || $two eq '||') { push @segments, { sep => 'list' }; $i++ }
+            elsif ($c eq '|') { push @segments, { sep => 'pipe' }; $i++ if $two eq '|&' }
+            elsif ($c eq '&') { push @segments, { sep => 'job' } }
+            else { push @segments, { sep => 'end' } }
             $i++;
         } elsif ($c =~ /\s/) {
             $finish_word->();

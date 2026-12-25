@@ -25,4 +25,5 @@ jobs:
       - run: tests/commit_message_test.sh
       - run: tests/explore_only_test.sh
       - run: tests/handoff_test.sh
+      - run: tests/pr_log_test.sh
       - run: scripts/check.sh

@@ -37,3 +37,32 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] Content hooks: read a `<` redirected or piped body (`--input - < f.json`, `--body-file - < f.md`); only a heredoc body is read now
 - [ ] no-secrets: detect an AWS secret access key, not only the `AKIA` key ID
 - [x] `LOG.md`: restore 8 `Failed:` lines that the #30 commit overwrote with its own (#40)
+- [x] Decision record 0002: plan for agents, skills, knowledge, orchestration, hooks and install (#41)
+- [ ] Agent sections: `scripts/check.sh` requires purpose, when to use, works with, escalate and limits in every agent; update the 11 agents
+- [ ] `documentation-engineer` agent: comments, docstrings, READMEs and guides, and documentation drift
+- [ ] `site-reliability-engineer` agent: incidents, observability, capacity and profiling, moved from `infrastructure-engineer`
+- [ ] `product-designer` agent: UX, interaction design, design specs and accessibility; requirements stay in `scope`
+- [ ] `adversarial-security-engineer` agent: tests exploitable weaknesses in local code and fakes only, and reports
+- [ ] `software-intern` agent: proposes lessons and rule changes with evidence, never writes rules
+- [ ] Agent skill rule: agents may use method skills; procedure skills stay main session only; fix the README line that says agents skip this repo's skills
+- [ ] `debug` skill: reproduce, hypotheses, root cause, failing test first; takes the bug fix workflow from `CLAUDE.md`
+- [ ] `performance` skill: measure, profile, change one thing, A/B against noise; takes the performance workflow from `CLAUDE.md`
+- [ ] `security` skill: defensive review, authorized adversarial tests, findings and fix checks
+- [ ] `architecture` skill: assess, compare options, decision records
+- [ ] `documentation` skill: audit, comments and docstrings, API and README docs, drift
+- [ ] `deploy` skill: plan, pre-deploy checks, rollout, smoke test, rollback, with approval for production
+- [ ] `incident` skill: contain, root cause, recover, postmortem, preventive actions
+- [ ] `contribute` skill: open-source contribution, with approval before claiming an issue, pushing or opening a PR
+- [ ] `LESSONS.md`: format, template and a `scripts/check.sh` check for fields, status and duplicate IDs
+- [ ] `CLAUDE.md` routing table from task to skill and agents, and collaboration rules; `docs/orchestration.md`
+- [ ] Hook that asks before destructive commands, with a policy file
+- [ ] Hook that asks before production operations
+- [ ] Hook that asks before edits to protected files
+- [ ] Hook that blocks a commit with a dependency manifest change and no lockfile change
+- [ ] Hook that checks a test run before `gh pr create`; docs-only PRs exempt
+- [ ] Hook that restores branch, changes and handoff after compaction
+- [ ] Opt-in hooks: completion check and quality gate, off by default
+- [ ] `scripts/install.sh` and `scripts/uninstall.sh`: dry run by default, backups, tested with a temp `HOME`
+- [ ] Split the README into `docs/` pages for hooks, agents, skills, install, knowledge and security; documentation standards
+- [ ] Final audit by `maintenance-engineer` and `documentation-engineer`, and a full test run
+- [ ] Later: evaluation framework and `eval` skill, left out for now (decision 0002)

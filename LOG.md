@@ -189,3 +189,10 @@ One entry for each PR a session opens, newest at the end.
 - Learned: `git show 9aa3dee -- LOG.md` shows 8 `- Failed: nothing.` lines removed and 8 copies added, so the cause was one bad replace, not merge conflicts. A replace that matches a line used in many entries changes all of them.
 - Tested: `grep -c` for the line returns 1. All 8 test files and `scripts/check.sh` pass. No new test: nothing checks `LOG.md` for repeated lines.
 - Failed: nothing.
+
+## 2026-12-26: decision record 0002 (#41)
+
+- Done: added `docs/decisions/0002-engineering-environment.md`, which records the user's choices for growing this setup: five new agents, `contribute` as a skill, eight new skills with their full method, one `LESSONS.md`, hooks that ask rather than block, opt-in heuristic hooks, install scripts and mixed review stops. Evaluations are left out for now. Added one `TASKS.md` item per planned PR. Removed the README's pointer to `engineering:tech-debt`.
+- Learned: the `engineering` plugin had been removed on claude.ai, but its synced copy stayed in `~/.claude/plugins/synced/`, where the sync manifest listed it under `staleDirs`; sessions still loaded its skills until that folder was moved to the Trash.
+- Tested: all 8 test files and `scripts/check.sh` pass. No new test: the PR changes only docs.
+- Failed: nothing.

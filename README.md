@@ -94,6 +94,45 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
 
 The hooks read the command as text, so an alias or a script that runs git can get past them. For `main`, branch protection on GitHub is the backstop: it requires a PR and passing checks. For emoji, `scripts/check.sh` runs in CI on every PR. For secrets, GitHub secret scanning is the backstop. The hook only knows the token formats listed above, so a password or a key without a known prefix gets through. `.npmrc` is not on the file list, because it is often committed without a token; an npm token inside it is still found.
 
+## Ask-first permission rules
+
+The "Ask me first" section of `CLAUDE.md` lists actions that are hard to undo. These `permissions.ask` rules make Claude Code stop and ask before them, in every permission mode, auto mode and `bypassPermissions` included. An ask rule wins over any allow rule. Claude Code checks each part of a chained command (`&&`, `;`, `|`) and looks past leading `VAR=1` assignments and wrappers such as `timeout` and `nohup`.
+
+| Action | Rules |
+| --- | --- |
+| Force push, mirror or delete published branches and tags | `git push*--force*` (also `--force-with-lease`), `git push* -f*`, `git push* +*`, `git push*--mirror*`, `git push*--delete*`, `git push* -d*`, `git push* :*` |
+| Create, delete, rename, archive a repo or change its settings and visibility | `gh repo create*`, `gh repo new*`, `gh repo delete*`, `gh repo edit*`, `gh repo rename*`, `gh repo archive*`, `gh api*visibility*`, `gh api*private=*`, `gh api*user/repos*`, `gh api*orgs/*/repos*` |
+| Change security settings and secrets | `gh api*protection*`, `gh api*vulnerab*`, `gh api*security*`, `gh api*-X DELETE*`, `gh api*-XDELETE*`, `gh api*--method DELETE*`, `gh api*--method=DELETE*`, `gh api*-X delete*`, `gh api*--method delete*`, `gh api*--method=delete*`, `gh secret set*`, `gh secret delete*`, `gh secret remove*` |
+| Cut or change a release, push tags | `gh release create*`, `gh release new*`, `gh release edit*`, `gh release delete*`, `git push*--tags*`, `git push*--follow-tags*`, `git push*refs/tags/*`, `git push* v*` |
+| Publish a package or image | `npm publish*`, `npm unpublish*`, `pnpm publish*`, `yarn publish*`, `yarn npm publish*`, `bun publish*`, `cargo publish*`, `twine upload*`, `uv publish*`, `poetry publish*`, `gem push*`, `docker push*` |
+
+Merge them into `~/.claude/settings.json`, next to any rules you already have:
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "Bash(git push*--force*)", "Bash(git push* -f*)", "Bash(git push* +*)",
+      "Bash(git push*--mirror*)", "Bash(git push*--delete*)", "Bash(git push* -d*)", "Bash(git push* :*)",
+      "Bash(gh repo create*)", "Bash(gh repo new*)", "Bash(gh repo delete*)", "Bash(gh repo edit*)",
+      "Bash(gh repo rename*)", "Bash(gh repo archive*)",
+      "Bash(gh api*visibility*)", "Bash(gh api*private=*)", "Bash(gh api*user/repos*)", "Bash(gh api*orgs/*/repos*)",
+      "Bash(gh api*protection*)", "Bash(gh api*vulnerab*)", "Bash(gh api*security*)",
+      "Bash(gh api*-X DELETE*)", "Bash(gh api*-XDELETE*)", "Bash(gh api*--method DELETE*)", "Bash(gh api*--method=DELETE*)",
+      "Bash(gh api*-X delete*)", "Bash(gh api*--method delete*)", "Bash(gh api*--method=delete*)",
+      "Bash(gh secret set*)", "Bash(gh secret delete*)", "Bash(gh secret remove*)",
+      "Bash(gh release create*)", "Bash(gh release new*)", "Bash(gh release edit*)", "Bash(gh release delete*)",
+      "Bash(git push*--tags*)", "Bash(git push*--follow-tags*)", "Bash(git push*refs/tags/*)", "Bash(git push* v*)",
+      "Bash(npm publish*)", "Bash(npm unpublish*)", "Bash(pnpm publish*)", "Bash(yarn publish*)",
+      "Bash(yarn npm publish*)", "Bash(bun publish*)", "Bash(cargo publish*)", "Bash(twine upload*)",
+      "Bash(uv publish*)", "Bash(poetry publish*)", "Bash(gem push*)", "Bash(docker push*)"
+    ]
+  }
+}
+```
+
+The rules match the command as text, and the text must start with the words before the first `*`. So `git -C dir push --force`, `env X=1 git push --force`, an alias or a script gets past them, and so does a combined flag such as `-uf`. Branch protection still refuses force pushes to `main`. The match is case-sensitive, so `-X Delete` gets past the DELETE rules. Some rules ask more often than needed: `gh api*security*` and `gh api*orgs/*/repos*` also match reads, `git push* -f*` and `git push* -d*` match any later word that starts with `-f` or `-d`, and `git push* v*` matches a branch whose name starts with `v`. `git push*--delete*` also asks when Claude deletes its own feature branch after a merge; turning on "Automatically delete head branches" in the repo settings avoids that. The other "Ask me first" items, deleting files and spending money, have no command shape to match, so they stay with the rules in `CLAUDE.md`.
+
 ## Templates
 
 `templates/` holds starter files for new repos. Its layout mirrors a repo root. Copy it with `cp -Rn templates/. /path/to/repo`: `-n` keeps any file the repo already has. Then run `mv -n /path/to/repo/gitignore /path/to/repo/.gitignore`. The file is stored as `gitignore`, because a `.gitignore` inside `templates/` would hide template files from git in this repo. Then fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.

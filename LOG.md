@@ -55,3 +55,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `hooks/commit-message.pl`, which checks the type, subject length and Co-Authored-By trailer of commit messages, and the type and length of PR titles and squash subjects, with 38 tests in CI.
 - Learned: run against the last 18 commits on main, it passes 17 and blocks #3, which really has no trailer. Throwaway repos with no remote are skipped, so test setups can still run `git commit -m init`.
 - Failed: a first sanity loop piped the hook into `head`, so `$?` was always 0; rerun without the pipe. Review then found five gaps: `-unormal` and `-S<keyid>` were read as `-m` and `-C`, `-F` ignored `git -C`, `--trailer` did not count, `-F` subjects were measured in bytes, and a `$` in single quotes made a message look shell-built. `BashCommand.pm` now records per word whether the shell expands it. Each gap got a failing test first.
+
+## 2026-12-25: Ask-first permission rules (#20)
+
+- Done: added a README section with 50 `permissions.ask` rules for force pushes, repo changes, security settings, releases and publishing, and checked that the JSON parses and matches the table.
+- Learned: from the Claude Code permissions docs, a `*` can sit anywhere and matches spaces; ask beats allow; ask rules prompt in every mode, auto and `bypassPermissions` included; each part of a chained command is checked; leading assignments, `timeout` and `nohup` are looked past, but `env` and `git -C` are not.
+- Failed: the first set of 33 rules missed gh aliases (`gh repo new`, `gh release new`, `gh secret remove`), a tag pushed by name, `--mirror` and delete pushes, visibility changes through `gh api`, and other spellings of DELETE. Review found them; 17 rules were added.

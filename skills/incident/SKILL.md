@@ -17,8 +17,9 @@ approval before it runs.
 - Confirm the problem from a signal, not a guess: the health check, error rate, latency, logs,
   or a request you reproduce. Write down when it started, as best the signals show.
 - Size the impact: which users, which features, how many requests or how much data, and whether
-  data is being lost, corrupted or leaked. A possible leak or breach goes to `security-engineer`
-  at once, and the user hears about it first.
+  data is being lost, corrupted or leaked. A possible leak or breach is told to the user first:
+  a subagent puts it at the top of its report, and the main session tells the user and starts
+  `security-engineer`.
 - Give it a severity: SEV1 for most users down, data loss or a leak; SEV2 for a major feature
   down or degraded for many; SEV3 for a minor or partial impact.
 
@@ -31,10 +32,14 @@ feeds the status updates and the postmortem.
 ## 3. Mitigate before you diagnose
 
 - Find the fastest safe step back to a working state, and propose it with its risk:
-  - a rollback of the last deploy or config change, when the start time lines up with one;
+  - a rollback of the last deploy or config change, when the start time lines up with one, and
+    unless that rollback already failed: then fix forward, or use one of the steps below;
   - a feature flag off, or traffic moved away from the bad part;
   - more capacity, for load the service cannot take;
   - a restart, for a stuck process, with the evidence saved first: logs, a heap or thread dump.
+    Dumps and logs can hold secrets and personal data: keep them in the scratchpad or a place
+    the user approves, never in the repo or the postmortem, and delete them when the
+    investigation ends.
 - Prefer a step that can be undone. Check what a rollback cannot undo, such as a migration.
 - After the approved step runs, watch the signals that showed the problem, and say whether they
   recovered.

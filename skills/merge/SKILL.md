@@ -13,6 +13,9 @@ Main session only. A subagent that loads this skill stops and reports.
 Never merge with failing or pending CI, never use `gh pr merge --admin` or any other bypass of
 branch protection, and never merge a PR other than the one the user named.
 
+If a workflow deploys on a push to the PR's base branch, the merge is a deploy: get the user's
+approval for the `deploy` skill's plan first, then merge here.
+
 ## 1. Find the PR
 
 Use the number the user gave, or the current branch's PR (`gh pr view --json number`). Check it:

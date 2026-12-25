@@ -1,14 +1,16 @@
 # Policy for hooks/ask-destructive.pl: commands that destroy work git or the trash cannot bring
 # back. One rule per line: a Perl regex, two or more spaces, "# ", and the reason shown to the user.
 # The regex is matched against each simple command, as its words joined by single spaces, with
-# the program's folder, sudo, env and assignments removed, and git's global options (-C, -c)
+# the program's folder, assignments and wrappers (sudo, doas, env, nice, timeout, with their
+# options) removed, and git's global options (-C, -c)
 # removed, so "git -C dir reset --hard" reads "git reset --hard". A space inside one quoted
-# word does not match \s, so "git commit -m 'reset --hard'" matches no git reset rule.
+# word does not match \s, so "git commit -m 'reset --hard'" matches no git reset rule. A heredoc,
+# or the words of an echo, printf or cat piped in, come last as one word, so SQL rules see them.
 # Set ASK_DESTRUCTIVE_POLICY to the path of your own file to replace this one.
 
-^(?:xargs(?:\s-\S+)*\s)?rm\s(?:.*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?:\s|$)  # deletes a folder tree for good
+^(?:xargs(?:\s(?:-[nPLsIEd]\s\S+|-\S+))*\s)?(?:\S*/)?rm\s(?:.*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?:\s|$)  # deletes a folder tree for good
 ^find\s(?:.*\s)?-delete(?:\s|$)  # deletes every file find matches
-^find\s(?:.*\s)?-exec(?:dir)?\s+rm(?:\s|$)  # deletes every file find matches
+^find\s(?:.*\s)?-(?:exec|execdir|ok|okdir)\s+(?:\S*/)?rm(?:\s|$)  # deletes every file find matches
 ^shred\s  # overwrites files so they cannot be recovered
 ^dd\s(?:.*\s)?of=  # writes raw data over a file or a disk
 ^mkfs(?:\.\S+)?\s  # erases a disk
@@ -16,12 +18,13 @@
 ^git reset\s(?:.*\s)?--hard(?:\s|$)  # drops uncommitted changes
 ^git clean\s(?:.*\s)?(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)  # deletes untracked files, which git cannot restore
 ^git checkout\s(?:.*\s)?(?:--|\.)(?:\s|$)  # overwrites uncommitted changes in those files
+^git (?:checkout|switch)\s(?:.*\s)?(?:-f|--force|--discard-changes)(?:\s|$)  # drops uncommitted changes
 ^git restore(?!.*\s(?:--staged|-S)(?:\s|$))\s  # overwrites uncommitted changes in those files
 ^git restore\s(?:.*\s)?(?:--worktree|-W)(?:\s|$)  # overwrites uncommitted changes in those files
-^git branch\s(?:.*\s)?-[a-zA-Z]*D[a-zA-Z]*(?:\s|$)  # deletes a branch even if it is not merged
+^git branch\s(?:.*\s)?-[a-zA-Z]*(?:D|d[a-zA-Z]*f|f[a-zA-Z]*d)[a-zA-Z]*(?:\s|$)  # deletes a branch even if it is not merged
 ^git branch\s(?=.*\s(?:-d|--delete)(?:\s|$))(?=.*\s(?:-f|--force)(?:\s|$))  # deletes a branch even if it is not merged
 ^git stash (?:drop|clear)(?:\s|$)  # deletes stashed work
 ^git worktree remove\s(?:.*\s)?(?:-f|--force)(?:\s|$)  # removes a worktree and its uncommitted changes
 ^git (?:filter-branch|filter-repo)(?:\s|$)  # rewrites history
 ^git reflog (?:expire|delete)(?:\s|$)  # removes the record that recovers lost commits
-^(?:psql|mysql|mariadb|sqlite3|mongosh)\s.*(?i:\bdrop[\s\x1f]+(?:table|database|schema|collection)\b|\btruncate[\s\x1f]+table\b|\.drop(?:Database)?\()  # deletes database data
+^(?:psql|mysql|mariadb|sqlite3|mongosh)\s.*(?i:\bdrop[\s\x1f]+(?:table|database|schema|collection)\b|\btruncate[\s\x1f]+(?:table[\s\x1f]+)?[\w"`]|\.drop(?:Database)?\()  # deletes database data

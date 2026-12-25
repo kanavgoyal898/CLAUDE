@@ -15,7 +15,20 @@ my %GROUP_OPEN  = map { $_ => 1 } qw({ if while until for case select);
 my %GROUP_CLOSE = map { $_ => 1 } qw(} fi done esac);
 
 # Words that run the command after them, so `exec git commit` is still a git commit.
-my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! if then else elif do while until);
+my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo doas nice timeout { ! if then else elif do while until);
+
+# Wrappers whose options come before the command, with the options that take a separate value,
+# so `sudo -u root git commit` and `env -u X rm` still start with the command. timeout also takes
+# a duration before it.
+my %WRAPPER_OPTS_WITH_VALUE = (
+    env     => { map { $_ => 1 } qw(-u -C -S --unset --chdir --split-string) },
+    sudo    => { map { $_ => 1 } qw(-u -g -h -p -C -U -r -t -D -R -T --user --group --host --prompt --close-from --other-user --role --type --chdir --chroot --command-timeout) },
+    doas    => { map { $_ => 1 } qw(-u -C) },
+    nice    => { map { $_ => 1 } qw(-n --adjustment) },
+    timeout => { map { $_ => 1 } qw(-s -k --signal --kill-after) },
+    time    => {},
+);
+my %WRAPPER_POSITIONALS = (timeout => 1);
 
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
@@ -133,7 +146,13 @@ sub commands {
         }
         while (@w && $WRAPPERS{$w[0]}) {
             my $wrapper = shift @w;
-            shift @w while $wrapper eq 'env' && @w && ($w[0] =~ /^-/ || $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/);
+            my $with_value = $WRAPPER_OPTS_WITH_VALUE{$wrapper} or next;
+            while (@w && ($w[0] =~ /^-/ || ($wrapper eq 'env' && $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
+                my $opt = shift @w;
+                last if $opt eq '--';
+                shift @w if $with_value->{$opt};
+            }
+            shift @w for 1 .. ($WRAPPER_POSITIONALS{$wrapper} // 0);
         }
         next unless @w;
         if ($w[0] eq 'cd') {

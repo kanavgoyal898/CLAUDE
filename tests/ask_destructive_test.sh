@@ -51,6 +51,21 @@ expect ask "shred asks"                          'shred -u notes.txt'
 expect ask "psql DROP TABLE asks"                'psql -c "DROP TABLE users"'
 expect ask "sqlite3 truncate asks"               'sqlite3 app.db "delete from users; TRUNCATE TABLE x"'
 
+# Prefixes and forms found in review.
+expect ask "sudo -u root rm -rf asks"            'sudo -u root rm -rf /x'
+expect ask "env -u X rm -rf asks"                'env -u X rm -rf y'
+expect ask "nice -n 5 rm -rf asks"               'nice -n 5 rm -rf x'
+expect ask "timeout 5 rm -rf asks"               'timeout 5 rm -rf x'
+expect ask "find -exec /bin/rm asks"             'find . -exec /bin/rm -rf {} +'
+expect ask "xargs -n 1 rm -rf asks"              'find . | xargs -n 1 rm -rf'
+expect ask "psql with a heredoc asks"            $'psql <<EOF\nDROP TABLE users;\nEOF'
+expect ask "echo piped into psql asks"           'echo "DROP TABLE x" | psql'
+expect ask "a here-string into psql asks"        "psql <<< 'drop table x'"
+expect ask "bare TRUNCATE asks"                  'psql -c "TRUNCATE users"'
+expect ask "git checkout -f asks"                'git checkout -f main'
+expect ask "git switch --discard-changes asks"   'git switch --discard-changes main'
+expect ask "git branch -df asks"                 'git branch -df feat/x'
+
 # Everyday commands that must not ask, or the prompts stop being read.
 expect run "rm of one file runs"                 'rm notes.txt'
 expect run "rm -f of one file runs"              'rm -f notes.txt'
@@ -68,6 +83,8 @@ expect run "find without -delete runs"           'find . -name "*.log"'
 expect run "psql select runs"                    'psql -c "select 1"'
 expect run "another tool is ignored"             'rm -rf x' Write
 expect run "bad JSON is ignored"                 ''
+expect run "a heredoc that writes a script runs" $'cat > clean.sh <<EOF\nrm -rf build\nEOF'
+expect run "git switch -c runs"                  'git switch -c feat/y'
 
 got=0; out=$(printf 'not json' | "$hook" 2>&1) || got=$?
 if [ "$got" -eq 0 ] && [ -z "$out" ]; then echo "ok   input that is not JSON runs quietly"
@@ -77,6 +94,17 @@ else echo "FAIL input that is not JSON: exit $got, output '$out'"; failures=$((f
 out=$(input Bash 'git reset --hard' "$tmp" | "$hook")
 if printf '%s' "$out" | grep -F 'uncommitted' > /dev/null; then echo "ok   the reason says what is lost"
 else echo "FAIL the reason lacks the rule's reason: $out"; failures=$((failures + 1)); fi
+
+# The ask is valid UTF-8 JSON when the command has non-ASCII text.
+out=$(input Bash 'rm -rf café' "$tmp" | "$hook" 2>&1)
+if printf '%s' "$out" | perl -MJSON::PP -e 'local $/; my $j = JSON::PP->new->utf8->decode(<STDIN>); exit($j->{hookSpecificOutput}{permissionDecisionReason} =~ /caf\x{e9}/ ? 0 : 1)'; then
+  echo "ok   a non-ASCII command gives valid UTF-8 JSON"
+else echo "FAIL a non-ASCII command: $out"; failures=$((failures + 1)); fi
+
+# A policy file that cannot be read asks every time, so a typo in the path is seen, not silent.
+policy="$tmp/missing"
+expect ask "a missing policy file asks"          'ls'
+unset policy
 
 # A policy file of the user's own replaces the default one.
 policy="$tmp/policy"

@@ -19,7 +19,8 @@ use constant MAX_SHOWN => 200;                 # characters of the command shown
 use constant WORD_SPACE => "\x1f";             # stands for a space inside one word, so \s skips it
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
-my @rules = load_policy($ENV{ASK_DESTRUCTIVE_POLICY} || "$FindBin::RealBin/ask-destructive.policy");
+my $policy = $ENV{ASK_DESTRUCTIVE_POLICY} || "$FindBin::RealBin/ask-destructive.policy";
+my @rules = load_policy($policy);
 for my $cmd (BashCommand::commands($command, $cwd)) {
     my $line = normalize($cmd) // next;
     for my $rule (@rules) {
@@ -32,7 +33,9 @@ exit 0;
 # policy cannot stop every command; scripts/check.sh checks the shipped policy compiles.
 sub load_policy {
     my ($path) = @_;
-    open(my $fh, '<', $path) or return;
+    # A policy that cannot be read would turn the hook off without a sign, so ask every time.
+    open(my $fh, '<', $path) or ask("cannot be checked, because the policy file $path cannot be read",
+                                    "fix ASK_DESTRUCTIVE_POLICY or restore the file");
     my @rules;
     while (my $text = <$fh>) {
         $text =~ s/\r?\n\z//;
@@ -45,7 +48,8 @@ sub load_policy {
 }
 
 # The command as the policy reads it: words joined by spaces, the program without its folder,
-# and git without its global options.
+# and git without its global options. The SQL a database shell reads from a heredoc, or from an
+# echo or printf piped into it, is added as one more word, so `psql <<EOF` is checked too.
 sub normalize {
     my ($cmd) = @_;
     my @words = @{ $cmd->{words} } or return;
@@ -57,6 +61,12 @@ sub normalize {
     } else {
         $words[0] = $program;
     }
+    push @words, $cmd->{heredoc} if length($cmd->{heredoc} // '');
+    my $from = $cmd->{piped} ? $cmd->{from} : undef;
+    if ($from && @{ $from->{words} } && $from->{words}[0] =~ /^(?:echo|printf|cat)$/) {
+        push @words, @{ $from->{words} }[1 .. $#{ $from->{words} }];
+        push @words, $from->{heredoc} if length($from->{heredoc} // '');
+    }
     return join ' ', map { (my $w = $_) =~ s/\s/WORD_SPACE/ge; $w } @words;
 }
 
@@ -65,7 +75,7 @@ sub ask {
     (my $shown = $line) =~ s/\x1f/ /g;
     $shown =~ s/\p{Cc}/ /g;
     $shown = substr($shown, 0, MAX_SHOWN) . '...' if length $shown > MAX_SHOWN;
-    print JSON::PP->new->canonical->encode({ hookSpecificOutput => {
+    print JSON::PP->new->utf8->canonical->encode({ hookSpecificOutput => {
         hookEventName            => 'PreToolUse',
         permissionDecision       => 'ask',
         permissionDecisionReason => "ask-destructive: this command $reason: $shown",

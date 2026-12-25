@@ -14,10 +14,10 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
 | Testing | Test-first, unit / integration / system scope, deterministic tests |
-| Code design | Pure core, thin edges, untrusted input, atomic writes, readable CLI output |
-| Documentation | README and CI in every repo, `AGENTS.md` as the source of project instructions |
+| Code design | Pure core, thin edges, untrusted input, atomic writes, readable CLI output, config examples, pinned dependencies |
+| Documentation | README and CI in every repo, `AGENTS.md` as the source of project instructions, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, decision records, logging guide |
 | Writing style | No emoji, results first, real numbers, no unverified claims |
-| Long sessions | Task lists, subagents, `HANDOFF.md` between sessions |
+| Long sessions | `TASKS.md`, subagents, `HANDOFF.md` between sessions |
 | Environment | macOS and zsh gotchas, `gh` setup |
 
 ## Install

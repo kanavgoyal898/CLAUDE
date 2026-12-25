@@ -58,7 +58,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 1. Agree on scope, what is left out, and the checks that prove it works.
 2. Plan the files, the approach and the split into small PRs, with diagrams where they help. Once I approve a plan, work through it without asking at each step.
 3. Branch. Write failing tests for the smallest end-to-end slice, make them pass, then extend.
-4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it at narrow and wide sizes.
+4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it in a real browser at narrow and wide sizes, check keyboard use, labels and WCAG AA contrast, follow the repo's design system, and put screenshots in the PR.
 5. Update the docs, open the PR, get CI green, then report.
 
 ### Bug fix
@@ -119,6 +119,8 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Replace files atomically: write beside the target, verify, then rename. Never silently overwrite something a user edited.
 - Destructive or public actions show exactly what will happen before they run.
 - CLI output is meant for people: aligned columns, clear headings, color only where it helps. Error messages say what went wrong and what to do next, never a raw stack trace.
+- Commit an example for every config file the app reads (`.env.example`, `config.example.toml`), with safe placeholder values and a comment per key. Git-ignore the real files. When a required value is missing, fail at startup with a message that names it.
+- Pin dependency versions and commit the lockfile. Pin GitHub Actions to a commit hash. Upgrade one dependency per PR: read its changelog and run the full check. Propose Dependabot or Renovate where missing.
 
 ## Documentation
 
@@ -126,6 +128,12 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Update the docs in the same PR as the behavior change. Write READMEs so a non-expert can install, run and read the output.
 - `AGENTS.md` is the single source of project instructions. A repo's `CLAUDE.md` imports it with `@AGENTS.md`.
 - Comments explain why, not what.
+- Keep these at the repo root, and propose them where missing:
+  - `CHANGELOG.md`: written by the release tool from conventional commits; don't edit it by hand. Without a release tool, add to its Unreleased section in each PR that changes behavior.
+  - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
+  - `LOG.md`: one dated entry per session: what was done, what was learned, what failed.
+- Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.
+- An app that logs has `docs/logging.md`: format, levels and where logs go. Never log secrets or personal data.
 
 ## Writing style
 
@@ -136,7 +144,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 ## Long sessions
 
-- Keep a task list and commit at each passing step, so work can resume from git.
+- Keep the task list in `TASKS.md` and commit at each passing step, so work can resume from git.
 - Use subagents for broad searches to keep the main context small.
 - When context runs low or I ask for a handoff, write `HANDOFF.md` at the repo root. Include the goal, what's done (with PR numbers), what's next, open decisions and gotchas. Never commit it. The next session reads it, finishes the work, then deletes it.
 - After a usage-limit reset, continue where you stopped without redoing finished work.

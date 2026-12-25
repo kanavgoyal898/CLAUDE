@@ -46,9 +46,10 @@ protocol or data model, the next owner is `software-architect`, or plan mode.
 
 ## 4. Record it
 
-After the user agrees, add one `[ ]` line per PR to the end of `TASKS.md`, in the ranked order.
-Do this on the first PR's feature branch, never on `main`, so the backlog change ships with the
-work. Edit no other file in this step.
+After the user agrees, create the first PR's feature branch from an up-to-date `main`
+(`git switch -c <type>/<short-name>`, named for that PR), unless you are already on it. Then add
+one `[ ]` line per PR to the end of `TASKS.md`, in the ranked order, so the backlog change ships
+with the work and never sits on `main`. Edit no other file in this step.
 
 ## What's next?
 

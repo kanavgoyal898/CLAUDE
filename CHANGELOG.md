@@ -26,6 +26,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `pr` skill: opens a PR with `TASKS.md`, `LOG.md`, `CHANGELOG.md` and docs updated, a conventional title and a body from real results, then confirms the number and watches CI. `hooks/pr-log.pl` blocks `gh pr create` when a repo with a `LOG.md` gets no entry, with 31 tests run in CI (#31).
 - `merge` skill: runs the reviews, waits for green CI, retargets stacked PRs, then squash merges and cleans up. `CLAUDE.md` keeps one merge rule that points to it; the stacked-PR steps moved into the skill (#32).
 - `maintenance-engineer` agent: a read-only, repo-wide cleanup audit for dead code, unused dependencies and config, duplication, stale files and docs drift. It verifies each finding and reports them ranked as small PRs, so `agents/` holds 11 subagents again (#33).
+- `release` skill: works out the SemVer version from conventional commits, asks before any tag, runs the repo's release tool, then installs the published release and checks that it runs. `CLAUDE.md` now points to it (#34).
 
 ### Changed
 

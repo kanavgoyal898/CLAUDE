@@ -62,8 +62,9 @@ rule, a hook or an "Ask me first" item gets its own question, with the risk spel
 
 - Add each accepted lesson to `LESSONS.md` at the repo root, on a feature branch, and open it as
   its own PR with the `pr` skill. Put each entry at the end of its section and keep the file's
-  layout. When the repo has no `LESSONS.md`, create it after the user agrees, from the template in
-  `templates/` if one exists, otherwise with this layout:
+  layout. When the repo has no `LESSONS.md`, create it after the user agrees, from the template at
+  `<this skill's base directory>/../../templates/LESSONS.md`, which the `bootstrap` skill also
+  copies. If that file is not there, use this layout:
 
   ```markdown
   # Lessons

@@ -57,6 +57,14 @@ empty_file()       { : > empty.txt; }
 latin1_file()      { printf 'caf\xe9\n' > latin1.txt; }
 quote_name()       { printf 'x\n' > 'a"b.txt'; }
 dollar_emoji()     { printf '\xf0\x9f\x9a\x80\n' > 'c$d.txt'; }
+# templates/LESSONS.md: when templates/ exists, the lessons template is there with its three
+# sections in order, and this repo keeps no LESSONS.md of its own.
+lessons()          { mkdir -p templates; printf '# Lessons\n\n%s\n' "$@" > templates/LESSONS.md; }
+lessons_ok()       { lessons '## Lessons' '## Patterns' '## Anti-patterns'; }
+lessons_missing()  { mkdir -p templates; printf 'x\n' > templates/LOG.md; }
+lessons_order()    { lessons '## Patterns' '## Lessons' '## Anti-patterns'; }
+lessons_no_anti()  { lessons '## Lessons' '## Patterns'; }
+lessons_at_root()  { lessons_ok; printf '# Lessons\n' > LESSONS.md; }
 two_emoji_lines()  { printf 'a\nb\n\xf0\x9f\x9a\x80\n\xe2\x8f\xb0\n' > a.md; }
 # "hi " then a rocket (surrogate pair D83D DE80), little-endian with a byte order mark.
 utf16_emoji()      { printf '\xff\xfeh\0i\0 \0\x3d\xd8\x80\xde\n\0' > u.txt; }
@@ -205,6 +213,12 @@ expect 1 "agent name must end in a job role"    agent_bad_role   "agents/qa-help
 expect 1 "agent name must be lowercase"         agent_capital    "must be kebab case and end in a job role"
 expect 1 "skill name must be one word"          skill_two_words  "skills/hand-off: name must be one lowercase word"
 expect 1 "skill name must be lowercase"         skill_capital    "skills/Handoff: name must be one lowercase word"
+expect 0 "no templates folder needs no lessons template" clean
+expect 0 "a lessons template with its sections passes" lessons_ok
+expect 1 "templates without LESSONS.md fail"   lessons_missing  "templates/LESSONS.md: missing"
+expect 1 "lessons sections out of order fail"  lessons_order    "templates/LESSONS.md: needs the sections"
+expect 1 "a lessons section missing fails"     lessons_no_anti  "templates/LESSONS.md: needs the sections"
+expect 1 "a LESSONS.md at the repo root fails" lessons_at_root  "LESSONS.md: this repo keeps no LESSONS.md"
 expect 0 "a verb-object hook with a test passes" hook_ok
 expect 1 "a one-word hook name fails"           hook_one_word    "hooks/emoji.pl: name must be a verb and an object"
 expect 1 "a three-word hook name fails"         hook_three_words "hooks/ask-before-push.pl: name must be a verb and an object"

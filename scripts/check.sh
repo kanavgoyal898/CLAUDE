@@ -176,6 +176,23 @@ while IFS= read -r dir; do
   fi
 done < <(git ls-files -- 'skills/*/*' | awk -F/ '{ print $1 "/" $2 }' | sort -u)
 
+# templates/LESSONS.md: the retro skill copies it into a project, so when templates/ exists it
+# must hold the three sections in order. This repo keeps no process files of its own.
+LESSONS_SECTIONS='## Lessons|## Patterns|## Anti-patterns'
+if [ -n "$(git ls-files -- templates/)" ]; then
+  if ! git ls-files --error-unmatch -- templates/LESSONS.md > /dev/null 2>&1; then
+    echo "templates/LESSONS.md: missing; the retro skill starts a project's LESSONS.md from it"; status=1
+  else
+    got=$(grep -E "^($LESSONS_SECTIONS)\$" templates/LESSONS.md | paste -sd '|' -)
+    if [ "$got" != "$LESSONS_SECTIONS" ]; then
+      echo "templates/LESSONS.md: needs the sections '## Lessons', '## Patterns' and '## Anti-patterns', in that order"; status=1
+    fi
+  fi
+fi
+if git ls-files --error-unmatch -- LESSONS.md > /dev/null 2>&1; then
+  echo "LESSONS.md: this repo keeps no LESSONS.md of its own; the template lives in templates/"; status=1
+fi
+
 # Hooks in hooks/ (not hooks/lib/): a verb and an object, such as guard-main.pl, so the name says
 # what the hook does. Each one has its own test file, which CI runs with the others.
 while IFS= read -r file; do

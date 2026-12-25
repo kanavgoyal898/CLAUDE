@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
-# every subagent file in agents/ has a name, a description and the Explore-only hook, every
+# every subagent file in agents/ has a name, a description, the Explore-only hook, a purpose
+# paragraph and the required sections in order, every
 # skill folder in skills/ has a SKILL.md with a matching name and a description,
 # and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 LINE_LIMIT=200
+AGENT_SECTIONS='## Skills and agents|## How you work|## Works with|## Escalate|## Report back|## Limits'
 status=0
 
 # awk counts a last line that has no trailing newline; wc -l does not.
@@ -83,6 +85,30 @@ while IFS= read -r -d '' file; do
   if [ -z "$hook" ]; then
     echo "$file: no explore-only.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
   fi
+  # Every agent opens with a purpose paragraph and has the same sections, so the main session
+  # finds its scope, hand-offs and stop rules in the same place in each one. Other sections
+  # may sit between them.
+  awk -v file="$file" -v required="$AGENT_SECTIONS" -v q="'" '
+    NR == 1 { next }
+    !body { if ($0 == "---") body = 1; next }
+    /^## / { if (!seen_heading) seen_heading = 1; headings[++n] = $0; next }
+    !seen_heading && NF && !/^#/ { purpose = 1 }
+    END {
+      bad = 0
+      if (!purpose) { print file ": no purpose paragraph before the first section; start with \"You are the ...\""; bad = 1 }
+      k = split(required, want, "|")
+      i = 1
+      for (h = 1; h <= n && i <= k; h++) if (headings[h] == want[i]) i++
+      if (i <= k) {
+        found = 0
+        for (h = 1; h <= n; h++) if (headings[h] == want[i]) found = 1
+        if (found) print file ": section " q want[i] q " is out of order; agents need these sections in this order: " required
+        else       print file ": missing section " q want[i] q "; agents need these sections in this order: " required
+        bad = 1
+      }
+      exit bad
+    }
+  ' "$file" || status=1
 done < <(git ls-files -z -- 'agents/*.md')
 
 # Skill folders in skills/: Claude Code loads skills/<name>/SKILL.md, finds it by its name and

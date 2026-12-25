@@ -32,6 +32,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Changed
 
+- Every agent in `agents/` has two new sections: Works with, which says what it owns and who it hands work to, and Escalate, which says when it stops and reports. `scripts/check.sh` now fails on an agent without a purpose paragraph or without the six sections in order, with 6 new tests in `tests/check_test.sh`. (#43)
 - `CLAUDE.md` lists `test:` among the commit types, matching `hooks/commit-message.pl` and `templates/.gitmessage`. (#39)
 - Capabilities rule no longer names example skills and agents (#6).
 - PR template and issue forms are more detailed, following common GitHub layouts (#13).

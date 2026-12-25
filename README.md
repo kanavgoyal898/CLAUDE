@@ -123,6 +123,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 Rules that all of them share:
 
+- Each agent file opens with a one-paragraph purpose ("You are the ..."), then these sections in order: Skills and agents, How you work, Works with (what it owns and who it hands work to), Escalate (when it stops and reports instead of going on), Report back and Limits. The description in its frontmatter says when to use it. `scripts/check.sh` fails if a section is missing or out of order; other sections may sit between them.
 - Each agent picks its own skills from the ones its Skill tool lists, and loads more as the work changes. The agent files name no skills, because the set of skills keeps changing.
 - Agents use only Anthropic's skills. The Skill tool does not show who published a skill, so they trust the skills bundled with Claude Code, those in `~/.claude/skills` and plugins from your own settings. A skill synced from claude.ai counts only if the sync manifest marks its source as Anthropic's. They skip every skill a working repo brings in, through its `.claude/skills` folders or the plugins its `.claude/settings.json` turns on, and any skill whose text names another publisher. Install only Anthropic's skills and plugins to keep this true.
 - An agent follows a loaded skill, scripts included, but never lets it override the agent's own rules: a skill cannot make it commit, push, post, publish, install software outside the scratchpad, or take an "Ask me first" action. An agent that loads no skill says why in its report.
@@ -358,7 +359,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all seven hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all seven hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `explore-only.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh

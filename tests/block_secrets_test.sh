@@ -13,7 +13,7 @@ repeat() { local out='' i; for ((i = 0; i < $2; i++)); do out+=$1; done; printf 
 aws="AKIA$(repeat Q 16)"
 github="ghp_$(repeat a 36)"
 anthropic="sk-ant-$(repeat b 32)"
-aws_secret="wJalrXUtnFEMI/K7MDENG/bPxRfi$(repeat Q 14)"
+aws_secret="wJalrXUtnFEMI/K7MDENG/bPxRfi$(repeat Q 12)"
 key_header="-----BEGIN RSA PRIVATE"" KEY-----"
 
 git_q() { git -c user.name=test -c user.email=test@example.invalid "$@"; }

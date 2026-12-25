@@ -27,9 +27,10 @@ committing, and puts questions in its report.
   Save the script in the scratchpad, or in the repo when the repo keeps benchmarks.
 - Run the baseline at least 5 times and report the median and the spread (min and max, or the
   standard deviation). The spread is the noise floor: a smaller change than that is not a result.
-- Pin what moves the numbers: close other heavy programs, use the same power settings, warm the
-  caches the same way each run, and turn off debug builds and logging that production does not
-  have. Note what you could not pin.
+- Pin what you control: warm the caches the same way each run, and turn off debug builds and
+  logging that production does not have. Note the heavy programs and the power state you see,
+  but never close a program you did not start or change system settings. Report what you could
+  not pin.
 
 ## 3. Profile to find the hot spot
 
@@ -51,6 +52,9 @@ committing, and puts questions in its report.
 
 ## 5. A/B test old against new
 
+- Keep the old version runnable from its own path: a scratch clone of the code before the change
+  (`git clone --local --no-hardlinks <repo> <scratchpad>/a`), built the same way as the new one.
+  Run both from fixed paths, never by swapping files in the working tree.
 - Run old and new in the same session, from matched starting conditions, alternating:
   A, B, A, B, at least 5 runs each. Alternating spreads drift, such as heat or a background job,
   over both sides.
@@ -62,7 +66,7 @@ committing, and puts questions in its report.
 ## 6. Keep or drop
 
 - Keep a change only if it beats the noise and meets or moves toward the target. Drop it
-  otherwise, even if it looks clever, and say so in the report: what did not help is a result.
+  otherwise, by copying the files back from the scratch clone of the old version, even if it looks clever, and say so in the report: what did not help is a result.
 - Stop when the target is met, or when the next hot spot is too small to matter.
 
 ## Report

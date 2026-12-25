@@ -44,8 +44,7 @@ sub scan {
             my $sub = $git->{sub} // '';
             if ($sub eq 'add' || $sub eq 'stage') { note_add($s, $git); next }
             scan_commit($s, $cmd, $git) if $sub eq 'commit';
-        } elsif ($w[0] =~ m{(?:^|/)gh$} && @w >= 3 && ($w[1] eq 'pr' || $w[1] eq 'issue')
-                 && $GH_TEXT_ACTIONS{$w[2]}) {
+        } elsif ($w[0] =~ m{(?:^|/)gh$} && @w >= 2 && is_gh_text(@w)) {
             scan_gh($s, $cmd);
         }
     }
@@ -88,18 +87,36 @@ sub note_add {
     }
 }
 
+# gh commands that publish text: pr and issue create, edit, comment, review and merge;
+# release create and edit; and api, which can send any field, as the merge skill does to
+# edit a PR body.
+sub is_gh_text {
+    my (@w) = @_;
+    return 1 if $w[1] eq 'api';
+    return 0 unless @w >= 3;
+    return $GH_TEXT_ACTIONS{$w[2]} if $w[1] eq 'pr' || $w[1] eq 'issue';
+    return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit');
+}
+
+# The words and every file the command reads its text from: --body-file or -F for pr and
+# issue, --notes-file or -F for release, and --input or a -F or --field value of key=@file
+# for api, whose -F is a field, not a file.
 sub scan_gh {
     my ($s, $cmd) = @_;
     my @w = @{ $cmd->{words} };
-    my $what = "the gh $w[1] $w[2] command";
+    my $api = $w[1] eq 'api';
+    my $what = $api ? 'the gh api command' : "the gh $w[1] $w[2] command";
+    my $long = $api ? 'input' : $w[1] eq 'release' ? 'notes-file' : 'body-file';
     $s->{on}{text}->($what, own_text($cmd));
-    for (my $j = 3; $j < @w; $j++) {
+    for (my $j = 2; $j < @w; $j++) {
         my $file;
-        if ($w[$j] eq '--body-file' || $w[$j] eq '-F') { $file = $w[++$j] }
-        elsif ($w[$j] =~ /^--body-file=(.*)$/s)         { $file = $1 }
+        if ($w[$j] eq "--$long" || (!$api && $w[$j] eq '-F')) { $file = $w[++$j] }
+        elsif ($w[$j] =~ /^--\Q$long\E=(.*)$/s)                  { $file = $1 }
+        elsif ($api && ($w[$j] eq '-F' || $w[$j] eq '--field'))  { ($file) = ($w[++$j] // '') =~ /^[^=]*=@(.+)$/s }
+        elsif ($api && $w[$j] =~ /^(?:--field=|-F)[^=]*=@(.+)$/s)  { $file = $1 }
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
-        else { scan_file($s, $file, $cmd, "the body file $file") }
+        else { scan_file($s, $file, $cmd, "the file $file") }
     }
 }
 

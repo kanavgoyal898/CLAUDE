@@ -20,7 +20,7 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | Hook | Event | What it does |
 | --- | --- | --- |
 | `guard-main.pl` | Before each Bash command | Blocks `git commit` on `main` or `master`, and pushes that would update them |
-| `no-emoji.pl` | Before each Bash command | Blocks commits and `gh pr` or `gh issue` text that contain emoji |
+| `no-emoji.pl` | Before each Bash command | Blocks commits and `gh` text (pr, issue, release and api) that contain emoji |
 | `no-secrets.pl` | Before each Bash command | Blocks secret files and token-shaped lines in commits and `gh` text |
 | `commit-message.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
 | `explore-only.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
@@ -219,6 +219,7 @@ It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set ear
 - `git commit` when the message has an emoji: `-m`, a heredoc, or a `-F` file. Only the commit command and its heredoc are checked, so an emoji in another part of the same command, such as an `echo`, does not block it.
 - `git commit` when a line it adds has an emoji. Lines already in the repo don't count. When the same command runs `git add`, it also checks the unstaged and untracked changes that add will stage: the named paths, or the whole repo for `git add -A`. With `-a` or a pathspec, the commit itself checks unstaged changes. UTF-16 and UTF-32 files with a byte order mark are checked too.
 - `gh pr` and `gh issue` create, edit, comment, review and merge when their text or `--body-file` has an emoji
+- `gh release create` and `edit` when their text or `--notes-file` has an emoji, and `gh api` when its fields, a `-F key=@file` or its `--input` file has one, since the `merge` skill edits a PR body with `gh api`
 
 When it blocks, it names the file, the line and the code point.
 

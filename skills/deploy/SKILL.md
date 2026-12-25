@@ -97,7 +97,8 @@ and show production's own commands and output for a second approval.
 - If a rollback signal fires, tell the user the signal and its value, and run the planned
   rollback at once unless they said to wait or the plan said fix forward. Then watch again.
 - If the rollback fails, or the signals stay unhealthy after it, run no more commands. Report the
-  state to the user and hand the diagnosis to `site-reliability-engineer`.
+  state to the user and go on with the `incident` skill, handing the diagnosis to
+  `site-reliability-engineer`.
 
 ## When a workflow deploys on push
 

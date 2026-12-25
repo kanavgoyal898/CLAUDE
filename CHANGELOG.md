@@ -24,3 +24,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Capabilities rule no longer names example skills and agents (#6).
 - PR template and issue forms are more detailed, following common GitHub layouts (#13).
 - CLAUDE.md tells Claude to start new repo files from `templates/` (#14).
+
+### Fixed
+
+- The ask rule for delete pushes (`git push origin :branch`) never matched: it ended in `:*`, which Claude Code reads as its old prefix syntax. It is now `git push* :**`, and `scripts/check.sh` fails on any README rule that mixes `*` with a trailing `:*`.

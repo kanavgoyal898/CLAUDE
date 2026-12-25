@@ -100,7 +100,7 @@ The "Ask me first" section of `CLAUDE.md` lists actions that are hard to undo. T
 
 | Action | Rules |
 | --- | --- |
-| Force push, mirror or delete published branches and tags | `git push*--force*` (also `--force-with-lease`), `git push* -f*`, `git push* +*`, `git push*--mirror*`, `git push*--delete*`, `git push* -d*`, `git push* :*` |
+| Force push, mirror or delete published branches and tags | `git push*--force*` (also `--force-with-lease`), `git push* -f*`, `git push* +*`, `git push*--mirror*`, `git push*--delete*`, `git push* -d*`, `git push* :**` |
 | Create, delete, rename, archive a repo or change its settings and visibility | `gh repo create*`, `gh repo new*`, `gh repo delete*`, `gh repo edit*`, `gh repo rename*`, `gh repo archive*`, `gh api*visibility*`, `gh api*private=*`, `gh api*user/repos*`, `gh api*orgs/*/repos*` |
 | Change security settings and secrets | `gh api*protection*`, `gh api*vulnerab*`, `gh api*security*`, `gh api*-X DELETE*`, `gh api*-XDELETE*`, `gh api*--method DELETE*`, `gh api*--method=DELETE*`, `gh api*-X delete*`, `gh api*--method delete*`, `gh api*--method=delete*`, `gh secret set*`, `gh secret delete*`, `gh secret remove*` |
 | Cut or change a release, push tags | `gh release create*`, `gh release new*`, `gh release edit*`, `gh release delete*`, `git push*--tags*`, `git push*--follow-tags*`, `git push*refs/tags/*`, `git push* v*` |
@@ -113,7 +113,7 @@ Merge them into `~/.claude/settings.json`, next to any rules you already have:
   "permissions": {
     "ask": [
       "Bash(git push*--force*)", "Bash(git push* -f*)", "Bash(git push* +*)",
-      "Bash(git push*--mirror*)", "Bash(git push*--delete*)", "Bash(git push* -d*)", "Bash(git push* :*)",
+      "Bash(git push*--mirror*)", "Bash(git push*--delete*)", "Bash(git push* -d*)", "Bash(git push* :**)",
       "Bash(gh repo create*)", "Bash(gh repo new*)", "Bash(gh repo delete*)", "Bash(gh repo edit*)",
       "Bash(gh repo rename*)", "Bash(gh repo archive*)",
       "Bash(gh api*visibility*)", "Bash(gh api*private=*)", "Bash(gh api*user/repos*)", "Bash(gh api*orgs/*/repos*)",
@@ -131,7 +131,7 @@ Merge them into `~/.claude/settings.json`, next to any rules you already have:
 }
 ```
 
-The rules match the command as text, and the text must start with the words before the first `*`. So `git -C dir push --force`, `env X=1 git push --force`, an alias or a script gets past them, and so does a combined flag such as `-uf`. Branch protection still refuses force pushes to `main`. The match is case-sensitive, so `-X Delete` gets past the DELETE rules. Some rules ask more often than needed: `gh api*security*` and `gh api*orgs/*/repos*` also match reads, `git push* -f*` and `git push* -d*` match any later word that starts with `-f` or `-d`, and `git push* v*` matches a branch whose name starts with `v`. `git push*--delete*` also asks when Claude deletes its own feature branch after a merge; turning on "Automatically delete head branches" in the repo settings avoids that. The other "Ask me first" items, deleting files and spending money, have no command shape to match, so they stay with the rules in `CLAUDE.md`.
+The rules match the command as text, and the text must start with the words before the first `*`. So `git -C dir push --force`, `env X=1 git push --force`, an alias or a script gets past them, and so does a combined flag such as `-uf` or a quoted delete refspec such as `git push origin ':branch'`. Branch protection still refuses force pushes to `main`. The match is case-sensitive, so `-X Delete` gets past the DELETE rules. The delete-push rule ends in `:**`, not `:*`: Claude Code reads a rule ending in `:*` as its old prefix syntax, which turns the earlier `*` into plain text, so `git push* :*` never matched `git push origin :branch`. With `:**`, Claude Code prints a note at startup that the `:` is literal and the `*` is a wildcard, which is what this rule wants. Some rules ask more often than needed: `gh api*security*` and `gh api*orgs/*/repos*` also match reads, `git push* -f*` and `git push* -d*` match any later word that starts with `-f` or `-d`, and `git push* v*` matches a branch whose name starts with `v`. `git push*--delete*` also asks when Claude deletes its own feature branch after a merge; turning on "Automatically delete head branches" in the repo settings avoids that. The other "Ask me first" items, deleting files and spending money, have no command shape to match, so they stay with the rules in `CLAUDE.md`.
 
 ## Templates
 
@@ -176,7 +176,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, or a permission rule in this README mixes `*` with a trailing `:*`. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh

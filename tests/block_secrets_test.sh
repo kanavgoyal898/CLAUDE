@@ -195,6 +195,15 @@ fresh i1;  printf '{"body": "token %s"}\n' "$github" > "$repo/body.json"; printf
            expect 2 "a token in a commit message redirect is blocked"  "git commit --allow-empty -F - < body.md"
            expect 2 "a token in a gist redirect is blocked"            "gh gist create - < body.md"
            expect 0 "a clean gist redirect runs"                       "gh gist create - < clean.md"
+# Review findings on #52.
+           expect 0 "a quoted < in a title is not a redirect"         "cat clean.md | gh pr create --title '<b>bold</b> fix' --body-file -"
+           expect 2 "an echo of a command's output piped in is blocked" "echo \"\$(./make-body.sh)\" | gh pr comment 1 --body-file -"
+           expect 2 "a cat that also reads a pipe is checked"          "./make-body.sh | cat - clean.md | gh pr create --title x --body-file -"
+           expect 2 "a token in a <> redirect is blocked"              "gh pr create --title x --body-file - 0<> body.md"
+           expect 2 "a here-string of a command's output is blocked"   "gh pr create --title x --body-file - <<<\"\$(./make-body.sh)\""
+           expect 2 "a body a script pipes to /dev/stdin is blocked"   "./make-body.sh | gh pr create --title x --body-file /dev/stdin"
+           expect 0 "a clean body cat pipes to /dev/stdin runs"        "cat clean.md | gh pr create --title x --body-file /dev/stdin"
+           expect 2 "a body piped into a subshell is checked"          "cat body.md | (cd $repo && gh pr create --title x --body-file -)"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

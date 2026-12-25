@@ -38,7 +38,7 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | `pr` | Opens a PR your way: checks the branch and the full check, updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` and the docs, writes the title and body from real results, then pushes, confirms the PR number and watches CI. `pr-log.pl` backs it up |
 | `scope` | Turns a goal into agreed scope by asking you: problem, in and out, runnable acceptance checks, and a ranked PR split with an owner each, added to `TASKS.md`. Answers "What's next?". Replaced the `product-manager` agent |
 
-Planned, one PR each, in `TASKS.md`: `release`, `upgrade`, and a repo-wide cleanup audit agent.
+Planned, one PR each, in `TASKS.md`: `release`, `upgrade`.
 
 ### Agent list
 
@@ -54,6 +54,7 @@ Planned, one PR each, in `TASKS.md`: `release`, `upgrade`, and a repo-wide clean
 | `qa-engineer` | Writes failing tests for bugs, plans tests, and checks features end to end |
 | `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
 | `security-engineer` | Finds security flaws in a change or design. Cannot edit |
+| `maintenance-engineer` | Audits a whole repo for dead code, unused dependencies, duplication, stale files and docs drift, and reports a ranked cleanup plan. Cannot edit |
 
 ### Template list
 
@@ -104,7 +105,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 10 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 11 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
@@ -118,6 +119,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
 | `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
 | `security-engineer` | Security review of a change or threat model of a design |
+| `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It may load the bundled `engineering:tech-debt` skill for the method, and does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
 
 Rules that all of them share:
 
@@ -127,7 +129,7 @@ Rules that all of them share:
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
 - An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/explore-only.pl` to enforce this (see Hooks).
-- `code-reviewer` and `security-engineer` cannot use the Edit and Write tools, so their review stays independent of the fix. They keep Bash, which could still write files or run `claude`, so this is a guardrail backed by their instructions, not a sandbox.
+- `code-reviewer`, `security-engineer` and `maintenance-engineer` cannot use the Edit and Write tools, so their review stays independent of the fix. They keep Bash, which could still write files or run `claude`, so this is a guardrail backed by their instructions, not a sandbox.
 
 A new feature usually flows like this. Small changes skip the steps they don't need.
 

@@ -25,6 +25,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `scope` skill: turns a goal into agreed scope by asking the user, with runnable acceptance checks and a ranked PR split, and answers "What's next?". It replaces the `product-manager` agent, which is removed, so `agents/` holds 10 subagents (#30).
 - `pr` skill: opens a PR with `TASKS.md`, `LOG.md`, `CHANGELOG.md` and docs updated, a conventional title and a body from real results, then confirms the number and watches CI. `hooks/pr-log.pl` blocks `gh pr create` when a repo with a `LOG.md` gets no entry, with 31 tests run in CI (#31).
 - `merge` skill: runs the reviews, waits for green CI, retargets stacked PRs, then squash merges and cleans up. `CLAUDE.md` keeps one merge rule that points to it; the stacked-PR steps moved into the skill (#32).
+- `maintenance-engineer` agent: a read-only, repo-wide cleanup audit for dead code, unused dependencies and config, duplication, stale files and docs drift. It verifies each finding and reports them ranked as small PRs, so `agents/` holds 11 subagents again (#33).
 
 ### Changed
 

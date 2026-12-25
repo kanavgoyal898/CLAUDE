@@ -26,4 +26,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] `release` skill: SemVer, ask before tagging, install and run the published release
 - [ ] `upgrade` skill: one dependency per PR, changelog, pin, full check
 - [x] README inventory of every hook, skill, agent and template, with definitions (#28)
-- [ ] `cleanup` agent: a read-only, repo-wide audit that finds dead code, duplication and stale files and reports them ranked, with fixes in later PRs. Decide its split with the bundled `engineering:tech-debt` skill
+- [x] `maintenance-engineer` agent: a read-only, repo-wide audit that finds dead code, duplication and stale files and reports them ranked, with fixes in later PRs. It may load the bundled `engineering:tech-debt` skill for the method (#33)

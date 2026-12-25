@@ -52,6 +52,30 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
 - Don't install plugins or skills, or change their configuration, unless asked.
+- Brief each agent as a newcomer: the goal, the files, the constraints, what is already known, and the check that proves it done. Run independent agents in parallel; never let two edit the same files. Check an agent's claims before you act on them.
+- The main session picks the model and effort for each spawn from the job and the problem: a stronger model or more effort for design, security and hard debugging, less for searches and mechanical edits. Agent and skill frontmatter leaves `model` and `effort` unset, so they inherit.
+
+### Routing
+
+The workflows below cover features, bugs, performance and reviews. For other work, start here.
+
+| Task | Skill | Agents |
+| --- | --- | --- |
+| New repo or missing standard files | `bootstrap` | |
+| Unfamiliar repo | `onboard` | `Explore` for broad searches |
+| UI flow, layout or wording | `scope` | `product-designer`, then `frontend-engineer` |
+| Design across packages, APIs or data | `architecture` | `software-architect`; `database-engineer` for schemas |
+| Hard bug or flaky test | `debug` | `qa-engineer` |
+| Refactor or cleanup | `refactor` | `maintenance-engineer` to find the work |
+| Docs or docs drift | `documentation` | `documentation-engineer` |
+| Security design or review | `security` | `security-engineer`; `adversarial-security-engineer` to prove a finding |
+| Dependency upgrade | `upgrade` | |
+| Issues, PRs and alerts to sort | `triage` | |
+| Deploy, outage or postmortem | `deploy`, `incident` | `infrastructure-engineer`, `site-reliability-engineer` |
+| Release | `release` | |
+| A repo I don't own | `contribute` | |
+| Lessons from finished work | `retro` | `software-intern` |
+| An agreed backlog, unattended | `autopilot` | |
 
 ## Workflows
 
@@ -96,7 +120,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility. Set it up with the `bootstrap` skill.
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`).
-- Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits. Open each PR with the `pr` skill.
+- Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next, unless I started `autopilot`. The body has Summary, Why, How it was tested, and Known limits. Open each PR with the `pr` skill.
 - Merge with the `merge` skill: `/code-review`, plus `/security-review` when the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies. Fix what's real, wait for CI to pass on the final commit, then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
 - Releases follow SemVer through the repo's release tool, with the `release` skill. Only tag after I approve. Afterwards, install the published release and check that it runs.
 

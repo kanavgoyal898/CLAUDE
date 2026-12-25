@@ -26,16 +26,17 @@ sub read_input {
     return ($command, $input->{cwd} // getcwd());
 }
 
-# Each simple command as { words => [...], dir => folder or undef, vars => {...} }, with
-# assignments and wrapper words removed and cd applied. dir is undef once a cd goes
-# somewhere the hook cannot know.
+# Each simple command as { words => [...], heredoc => text, dir => folder or undef,
+# vars => {...} }, with assignments and wrapper words removed and cd applied. heredoc holds
+# the bodies of heredocs the command reads. dir is undef once a cd goes somewhere the hook
+# cannot know.
 sub commands {
     my ($command, $dir) = @_;
     my $prev_dir = $dir;
     my %vars;
     my @out;
-    for my $words (segments($command)) {
-        my @w = @$words;
+    for my $seg (segments($command)) {
+        my @w = @{ $seg->{words} };
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
             $vars{$1} = $2;
             shift @w;
@@ -53,19 +54,25 @@ sub commands {
             ($prev_dir, $dir) = ($dir, $new);
             next;
         }
-        push @out, { words => \@w, dir => $dir, vars => {%vars} };
+        push @out, { words => \@w, heredoc => $seg->{heredoc}, dir => $dir, vars => {%vars} };
     }
     return @out;
 }
 
-# Split a command into simple commands, each a list of unquoted words. Separators count only
-# outside quotes, and the bodies of top-level heredocs are skipped.
+# Split a command into simple commands, each { words => [unquoted words], heredoc => text }.
+# Separators count only outside quotes. Top-level heredoc bodies are not read as commands:
+# each body is kept as text on the command that reads it.
 sub segments {
     my ($s) = @_;
-    my (@segments, @words, @heredocs);
+    my (@segments, @heredocs);
+    my $cur = { words => [], heredoc => '' };
     my ($word, $in_word) = ('', 0);
-    my $finish_word = sub { push @words, $word if $in_word; ($word, $in_word) = ('', 0) };
-    my $finish_segment = sub { $finish_word->(); push @segments, [@words] if @words; @words = () };
+    my $finish_word = sub { push @{ $cur->{words} }, $word if $in_word; ($word, $in_word) = ('', 0) };
+    my $finish_segment = sub {
+        $finish_word->();
+        push @segments, $cur if @{ $cur->{words} };
+        $cur = { words => [], heredoc => '' };
+    };
     my $i = 0;
     my $n = length $s;
     while ($i < $n) {
@@ -92,15 +99,16 @@ sub segments {
             $in_word = 1 unless $next eq "\n";
             $i += 2;
         } elsif (substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
-            push @heredocs, $2;                          # the body starts after this line
+            push @heredocs, [$2, $cur];                  # the body starts after this line
             $i += length $&;
         } elsif ($c eq "\n") {
             $finish_segment->();
             $i++;
-            for my $delim (@heredocs) {                 # skip each body up to its end line
+            for my $h (@heredocs) {                     # skip each body up to its end line
+                my ($delim, $owner) = @$h;
                 my $rest = substr($s, $i);
-                if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $i += length $& }
-                else { $i = $n }
+                if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $owner->{heredoc} .= $1; $i += length $& }
+                else { $owner->{heredoc} .= $rest; $i = $n }
             }
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {

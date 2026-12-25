@@ -57,6 +57,38 @@ fresh s6;  printf 'hi %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md
 fresh g1;  expect 2 "an emoji in a gh pr body is blocked"      "gh pr create --title x --body \"done $rocket\""
 fresh g2;  expect 2 "an emoji in a gh issue comment is blocked" "gh issue comment 3 --body \"thanks $rocket\""
 
+# Review findings on #17.
+fresh r1;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"
+           expect 2 "add from a subfolder checks the whole repo" "cd sub && git add -A && git commit -m ok"
+fresh r2;  printf 'hi %s\n' "$rocket" > "$repo/notes.md"
+           expect 2 "add of a named file checks it"            "git add notes.md && git commit -m ok"
+fresh r3;  printf 'base %s\n' "$rocket" > "$repo/base.txt"
+           expect 2 "commit with a pathspec checks it"         "git commit base.txt -m ok"
+fresh r4;  printf '++ counter %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md
+           expect 2 "an added line starting with ++ is checked" "git commit -m ok"
+fresh r5;  expect 2 "an emoji in gh pr merge is blocked"       "gh pr merge 17 --squash --body \"done $rocket\""
+fresh r6;  printf 'done %s\n' "$rocket" > "$tmp/body.md"
+           expect 2 "an emoji in a gh --body-file is blocked"  "gh pr create --title x --body-file $tmp/body.md"
+fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
+fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
+           git -C "$repo" config diff.relative true
+           expect 2 "diff.relative does not hide files"        "cd sub && git commit -m ok"
+repo="$tmp/r9"; git init -q -b feat "$repo"; printf 'clean\n' > "$repo/a.md"; git -C "$repo" add a.md
+           printf 'hi %s\n' "$rocket" > "$repo/a.md"
+           expect 2 "commit -a before the first commit is checked" "git commit -am init"
+fresh r10; printf 'hi %s\n' "$rocket" | iconv -f UTF-8 -t UTF-16 > "$repo/u.txt"; git -C "$repo" add u.txt
+           expect 2 "a staged UTF-16 file is checked"          "git commit -m ok"
+fresh r11; printf 'hi %s\n' "$rocket" | iconv -f UTF-8 -t UTF-16 > "$repo/u.txt"
+           expect 2 "an untracked UTF-16 file is checked"      "git add -A && git commit -m ok"
+fresh r12; expect 2 "a top-level heredoc message is checked"   "git commit -F - <<'EOF'"$'\n'"fix: x $rocket"$'\n'"EOF"
+fresh r13; expect 2 "a message piped to -F - is checked"       "printf 'x $rocket' | git commit -F -"
+fresh r14; expect 0 "an emoji in another command runs"         "echo \"deployed $rocket\"; git commit --allow-empty -m \"fix: x\""
+fresh r15; expect 0 "an emoji after a gh command runs"         "gh pr create --title x --body ok && echo \"$rocket\""
+fresh r16; printf 'hi %s\n' "$rocket" > "$repo/notes.md"; printf 'clean\n' > "$repo/a.md"
+           expect 0 "an untracked file not added runs"         "git add a.md && git commit -m ok"
+fresh r17; printf 'hi %s\n' "$rocket" > "$repo/notes.md"
+           expect 0 "git rm does not scan untracked files"     "git rm -q base.txt && git commit -m ok"
+
 fresh c1;  printf 'clean\n' > "$repo/a.md"; git -C "$repo" add a.md
            expect 0 "a clean commit runs"                      "git commit -m \"feat: add a\""
 fresh c2;  expect 0 "text symbols in the message run"          "git commit --allow-empty -m \"$symbols\""

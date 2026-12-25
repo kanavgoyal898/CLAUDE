@@ -49,9 +49,9 @@ It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set ear
 
 `hooks/no-emoji.pl` backs up the rule "no emoji anywhere". It uses the same emoji test as `scripts/check.sh`, so text symbols such as check marks and arrows pass. It blocks:
 
-- `git commit` when the message has an emoji: `-m`, a heredoc, or a `-F` file
-- `git commit` when a line it adds has an emoji. Lines already in the repo don't count. When the same command runs `git add`, or the commit uses `-a`, it also checks unstaged and untracked changes, because they are about to be staged.
-- `gh pr` and `gh issue` create, edit, comment and review when their text has an emoji
+- `git commit` when the message has an emoji: `-m`, a heredoc, or a `-F` file. Only the commit command and its heredoc are checked, so an emoji in another part of the same command, such as an `echo`, does not block it.
+- `git commit` when a line it adds has an emoji. Lines already in the repo don't count. When the same command runs `git add`, it also checks the unstaged and untracked changes that add will stage: the named paths, or the whole repo for `git add -A`. With `-a` or a pathspec, the commit itself checks unstaged changes. UTF-16 and UTF-32 files with a byte order mark are checked too.
+- `gh pr` and `gh issue` create, edit, comment, review and merge when their text or `--body-file` has an emoji
 
 When it blocks, it names the file, the line and the code point. Both hooks share their command parsing in `hooks/lib/BashCommand.pm` and need only Perl, which macOS and Linux include.
 

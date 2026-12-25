@@ -27,3 +27,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] `upgrade` skill: one dependency per PR, changelog, pin, full check (#35)
 - [x] README inventory of every hook, skill, agent and template, with definitions (#28)
 - [x] `maintenance-engineer` agent: a read-only, repo-wide audit that finds dead code, duplication and stale files and reports them ranked, with fixes in later PRs. It may load the bundled `engineering:tech-debt` skill for the method (#33)
+- [x] Bash parser: a here-string or an arithmetic shift no longer hides later lines from the hooks (#36)
+- [ ] Bash parser: a `cd` inside `( ... )` must not change the folder for later commands
+- [ ] Content hooks: scan `gh api` body fields and `gh release` notes, which the merge skill's fallback uses
+- [ ] `CLAUDE.md`: list `test:`, which the commit hook and `.gitmessage` allow

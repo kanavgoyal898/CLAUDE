@@ -81,6 +81,8 @@ sub segments {
         push @segments, $cur if @{ $cur->{words} };
         $cur = $new_segment->();
     };
+    # Where the current (( )) arithmetic ends; << before it is a shift, not a heredoc.
+    my $arith_end = 0;
     my $i = 0;
     my $n = length $s;
     while ($i < $n) {
@@ -107,7 +109,15 @@ sub segments {
             $word .= $next unless $next eq "\n";
             $in_word = 1 unless $next eq "\n";
             $i += 2;
-        } elsif (substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
+        } elsif (substr($s, $i, 3) eq '<<<') {          # a here-string reads one word, no body
+            $finish_word->();
+            $i += 3;
+        } elsif (substr($s, $i, 2) eq '((') {           # $(( or ((: << in here is a shift
+            my $end = arith_end($s, $i);
+            $arith_end = $end if defined $end && $end > $arith_end;
+            $finish_segment->();
+            $i += 2;
+        } elsif ($i >= $arith_end && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
             push @heredocs, [$2, $cur];                  # the body starts after this line
             $i += length $&;
         } elsif ($c eq "\n") {
@@ -117,7 +127,10 @@ sub segments {
                 my ($delim, $owner) = @$h;
                 my $rest = substr($s, $i);
                 if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $owner->{heredoc} .= $1; $i += length $& }
-                else { $owner->{heredoc} .= $rest; $i = $n }
+                # No end line: this << is more likely a misread shift than a body, so keep the
+                # text on the owner and also read it as commands. A real body that never ends
+                # can then only block more. Later heredocs on the line are still skipped.
+                else { $owner->{heredoc} .= $rest }
             }
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {
@@ -135,6 +148,35 @@ sub segments {
     }
     $finish_segment->();
     return @segments;
+}
+
+# The index just past the )) that closes the (( at $i, or undef when that (( is not
+# arithmetic: nested subshells such as ((a) && b) close with a single ), and an unclosed
+# (( closes nothing. Only a balanced )) on the same line ends arithmetic, so a (( in a
+# # comment cannot reach across a heredoc body to a )) on a later line. As in Bash,
+# \ + newline joins two lines.
+sub arith_end {
+    my ($s, $i) = @_;
+    my $depth = 2;
+    for (my $j = $i + 2; $j < length $s; $j++) {
+        my $c = substr($s, $j, 1);
+        if ($c eq '\\') { $j++; next }               # an escaped character, \ + newline included
+        if ($c eq "'") {                             # parens in quotes do not count
+            $j = index($s, "'", $j + 1);
+            return undef if $j < 0;
+            next;
+        }
+        if ($c eq '"') {
+            $j++;
+            $j += substr($s, $j, 1) eq '\\' ? 2 : 1 while $j < length $s && substr($s, $j, 1) ne '"';
+            return undef if $j >= length $s;
+            next;
+        }
+        return undef if $c eq "\n";
+        if ($c eq '(') { $depth++ }
+        elsif ($c eq ')' && --$depth == 1) { return substr($s, $j + 1, 1) eq ')' ? $j + 2 : undef }
+    }
+    return undef;
 }
 
 # Expand ~ and $NAME from earlier assignments or the environment. undef means the path

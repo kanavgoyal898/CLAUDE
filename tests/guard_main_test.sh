@@ -68,6 +68,28 @@ expect 2 "--git-dir with a space is blocked"           on-feature "git --git-dir
 expect 2 "--config-env does not hide the command"      not-a-repo "git --config-env foo.bar=X -C $tmp/on-main commit -m x"
 expect 2 "a variable set earlier is followed"          not-a-repo "R=$tmp/on-main; cd \"\$R\" && git commit -m x"
 expect 2 "an unknown repo path is blocked"             not-a-repo 'cd "$(mktemp -d)" && git commit -m x'
+# Review findings: a here-string or an arithmetic shift is not a heredoc, so later lines are commands.
+expect 2 "a command after a here-string is blocked"   on-main    $'grep a <<<foo\ngit commit -m x'
+expect 2 "a quoted here-string is not a heredoc"     on-main    $'cat <<< "EOF"\ngit commit -m x'
+expect 2 'a command after $((1<<2)) is blocked'     on-main    $'echo $((1<<2))\ngit commit -m x'
+expect 2 "a command after ((x<<2)) is blocked"     on-main    $'((x = 1<<2))\ngit commit -m x'
+expect 0 "a heredoc after arithmetic still works"  on-main    $'echo $((1<<2)); cat <<EOF\ngit commit -m x\nEOF'
+# Review finding on #36: nested subshells that open with (( are not arithmetic, so heredocs after them are still skipped.
+expect 2 "an apostrophe in a heredoc after ((x) ) is skipped" on-main $'((true) && true); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "a cd in a heredoc after ((x) ) is skipped"   on-main    $'((true) ); cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 "an unclosed (( does not hide a heredoc"     on-main    $'((true; cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 'a command substitution in $(( )) is checked' on-main    'echo $(( $(git commit -m x) ))'
+expect 2 "a (( in a comment does not hide a heredoc"   on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "arithmetic does not run past a newline"    on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\necho ))\ngit commit -m x'
+expect 2 'a continued line inside $(( )) is a shift'  on-main    $'echo $(( 1 \\\n<<2 ))\ngit commit -m x'
+# An unterminated heredoc is more likely a misread << than a body, so its text is read as commands too.
+expect 2 'a $(( )) over two lines does not hide later lines' on-main $'echo $((1\n<<2))\ngit commit -m x'
+expect 2 'a quoted ) in $(( )) does not hide later lines'  on-main $'echo $(( $(echo ")") <<2 ))\ngit commit -m x'
+expect 2 "a commit after an unterminated heredoc is blocked" on-main $'cat <<EOF\nhello\ngit commit -m x'
+expect 2 "a heredoc after an unterminated one is skipped" on-main $'echo $(( $(echo ")") <<2 )); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "a heredoc after let x=1<<2 is skipped"          on-main $'let x=1<<2; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 'a heredoc after $[1<<2] is skipped'             on-main $'echo $[1<<2]; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "quoted parens do not stretch arithmetic"     on-main $'(( $(echo \'((\' >/dev/null; echo 1) )); cat <<EOF; echo "))"\nit\'s\nEOF\ngit commit -m x'
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

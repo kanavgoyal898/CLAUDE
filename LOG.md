@@ -19,3 +19,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
 - Learned: issue forms reject duplicate field ids. I checked for them by hand with `ruby -ryaml`; no repo check does it.
 - Failed: nothing.
+
+## 2026-12-25: Point CLAUDE.md to templates (#14)
+
+- Done: CLAUDE.md now tells Claude to start new repo files from `templates/`: the local clone found with `realpath ~/.claude/CLAUDE.md` when it holds `templates/AGENTS.md`, otherwise a shallow clone from GitHub.
+- Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink is not installed on this machine yet, so Claude will clone from GitHub until it is.
+- Failed: nothing.

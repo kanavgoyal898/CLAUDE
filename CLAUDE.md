@@ -133,6 +133,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
   - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
   - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR.
   - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
+- Start each new repo file from my templates: `templates/` beside `realpath ~/.claude/CLAUDE.md` if that folder holds `AGENTS.md`, otherwise `templates/` in a shallow clone of https://github.com/kanavgoyal898/CLAUDE.git in a temp directory. Copy only the files needed, never over an existing one (`cp -n`), and save `gitignore` as `.gitignore`. Fill in project facts in files such as `AGENTS.md`, `SECURITY.md` and `.env.example`; keep the format guides in `.gitmessage`, `LOG.md`, `TASKS.md` and `docs/decisions/0000-template.md` as they are.
 - Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.
 - An app that logs has `docs/logging.md`: format, levels and where logs go. Never log secrets or personal data.
 

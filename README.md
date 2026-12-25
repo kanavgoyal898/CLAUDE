@@ -38,6 +38,32 @@ ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 
 If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
+## Hooks
+
+`hooks/guard-main.pl` is a Claude Code hook that backs up the rule "never commit to `main` directly". Before each Bash command Claude runs, it blocks:
+
+- `git commit` while the repo is on `main` or `master`
+- `git push` that would update `main` or `master`, including `HEAD:main`, `+x:main` and `--mirror`
+
+It follows `cd <dir>` and `git -C <dir>`, so it checks the repo the command acts on. When it blocks, Claude sees why and is told to create a feature branch. It needs only Perl, which macOS and Linux include.
+
+To turn it on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" }]
+      }
+    ]
+  }
+}
+```
+
+The hook reads the command as text, so an alias or a script that runs git can get past it. Branch protection on GitHub is the backstop: `main` here requires a PR and passing checks.
+
 ## Templates
 
 `templates/` holds starter files for new repos. Its layout mirrors a repo root. Copy it with `cp -Rn templates/. /path/to/repo`: `-n` keeps any file the repo already has. Then run `mv -n /path/to/repo/gitignore /path/to/repo/.gitignore`. The file is stored as `gitignore`, because a `.gitignore` inside `templates/` would hide template files from git in this repo. Then fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
@@ -80,9 +106,10 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the hook tests on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
+tests/guard_main_test.sh
 scripts/check.sh
 ```

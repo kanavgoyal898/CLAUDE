@@ -25,6 +25,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Capabilities rule no longer names example skills and agents (#6).
 - PR template and issue forms are more detailed, following common GitHub layouts (#13).
 - CLAUDE.md tells Claude to start new repo files from `templates/` (#14).
+- CLAUDE.md tells Claude to hand role-specific work to the subagents in `~/.claude/agents`.
 
 ### Fixed
 

@@ -74,3 +74,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: changed the ask rule `Bash(git push* :*)` to `Bash(git push* :**)` in the README, and added a check to `scripts/check.sh` that fails on any README rule that mixes `*` with a trailing `:*`, with 4 new tests.
 - Learned: Claude Code reads a rule ending in `:*` as the old prefix syntax, so the `*` before it is plain text. In throwaway headless sessions with a local bare remote, `git push origin :feat` ran and deleted the branch under the old rule, and asked under the new one; `git push origin HEAD:feat2` ran under both. The new rule makes Claude Code print a startup note that its `:` is literal, which is the intent. A plain prefix rule such as `Bash(npm run:*)` is still valid, so the check skips it.
 - Failed: the first check flagged every rule ending in `:*`, including valid prefix rules; a test for `Bash(npm run:*)` caught it.
+
+## 2026-12-25: CLAUDE.md points to the subagents
+
+- Done: added one line to "Claude Code skills and agents" in `CLAUDE.md` that hands role-specific work to the 11 agents, and keeps git, PRs and questions in the main session. The README table row says so too.
+- Learned: the existing line covers only Anthropic's agents and plugins, so sessions had no reason to pick the user's own agents.
+- Failed: nothing.

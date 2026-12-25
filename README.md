@@ -9,7 +9,7 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, and hand role-specific work to the subagents in `agents/` |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |

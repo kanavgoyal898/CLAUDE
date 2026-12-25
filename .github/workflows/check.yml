@@ -22,4 +22,5 @@ jobs:
       - run: tests/guard_main_test.sh
       - run: tests/no_emoji_test.sh
       - run: tests/no_secrets_test.sh
+      - run: tests/commit_message_test.sh
       - run: scripts/check.sh

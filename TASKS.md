@@ -13,5 +13,5 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Documentation issue form (#16)
 - [x] Emoji check hook (#17)
 - [x] Secrets check hook (#18)
-- [ ] Commit message hook: conventional prefix and Co-Authored-By trailer
+- [x] Commit message hook: conventional prefix and Co-Authored-By trailer (#19)
 - [ ] Ask-first permission rules for force pushes, repo changes, releases and publishing

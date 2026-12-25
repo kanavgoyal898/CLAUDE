@@ -49,3 +49,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `hooks/no-secrets.pl`, which blocks files that usually hold secrets and lines that look like keys or tokens, in commits and `gh` text, with 35 tests in CI. Moved the scan of commits and `gh` text out of `no-emoji.pl` into `hooks/lib/ChangeScan.pm`; the 39 emoji tests pass before and after.
 - Learned: fake tokens in tests are built at run time, so the test file never holds a whole token for a scanner or GitHub push protection to flag. An empty new file has no `+++` line in a diff, so a file is reported at the end of its diff header.
 - Failed: review found six gaps. Paths with non-ASCII folders were quoted in diff headers, so a `.env` there got through; `git add -f -A` ignored the force; names were case-sensitive; `prod.env.local` and `.envrc` were missed; and the block message told Claude to add the allow marker itself. The marker now counts only in test files. Each gap got a failing test first.
+
+## 2026-12-25: Commit message hook (#19)
+
+- Done: added `hooks/commit-message.pl`, which checks the type, subject length and Co-Authored-By trailer of commit messages, and the type and length of PR titles and squash subjects, with 28 tests in CI.
+- Learned: run against the last 18 commits on main, it passes 17 and blocks #3, which really has no trailer. Throwaway repos with no remote are skipped, so test setups can still run `git commit -m init`.
+- Failed: a first sanity loop piped the hook into `head`, so `$?` was always 0; rerun without the pipe.

@@ -4,7 +4,7 @@
 
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
-This repo is public on purpose, so others can read and copy the setup under the MIT license. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
+This repo is public on purpose, so others can read and copy the setup under the MIT license. It is a set of configuration files, not an application, so it keeps no `TASKS.md`, `LOG.md`, `CHANGELOG.md` or decision records of its own; `templates/` still has them for your projects, and the `pr-log.pl` hook skips a repo without a `LOG.md`. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
 
 ## What's in this repo
 
@@ -177,7 +177,7 @@ This repo shapes Claude Code in five ways. Each piece of guidance or work goes t
 | Skill, in `skills/` | A procedure the main session runs, because it must ask the user, commit, push, open or merge a PR, or tag | Subagents cannot ask the user and never commit or push. A skill's full text loads only when it is used |
 | Agent, in `agents/` | Work done in isolation that returns a report: building, testing, reviewing, researching | Its own context, independent judgment and tool limits, such as reviewers that cannot edit |
 
-If it must always be true, it is a rule; if it is an order of steps across owners, it is a workflow. If a script can check it, it is a hook, or a permission rule when matching the command text is enough. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. An agent never runs these skills: the agents' rule to use only Anthropic's skills makes them skip the ones here, and each skill tells a subagent to stop and report. See [decision 0001](docs/decisions/0001-rules-workflows-hooks-skills-and-agents.md).
+If it must always be true, it is a rule; if it is an order of steps across owners, it is a workflow. If a script can check it, it is a hook, or a permission rule when matching the command text is enough. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. An agent never runs these skills: the agents' rule to use only Anthropic's skills makes them skip the ones here, and each skill tells a subagent to stop and report.
 
 | Skill | Does |
 | --- | --- |

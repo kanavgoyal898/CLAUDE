@@ -61,3 +61,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added a README section with 50 `permissions.ask` rules for force pushes, repo changes, security settings, releases and publishing, and checked that the JSON parses and matches the table.
 - Learned: from the Claude Code permissions docs, a `*` can sit anywhere and matches spaces; ask beats allow; ask rules prompt in every mode, auto and `bypassPermissions` included; each part of a chained command is checked; leading assignments, `timeout` and `nohup` are looked past, but `env` and `git -C` are not.
 - Failed: the first set of 33 rules missed gh aliases (`gh repo new`, `gh release new`, `gh secret remove`), a tag pushed by name, `--mirror` and delete pushes, visibility changes through `gh api`, and other spellings of DELETE. Review found them; 17 rules were added.
+
+## 2026-12-25: Subagents
+
+- Done: added 11 subagents in `agents/`, a README section with their skills, shared rules, a workflow diagram and install steps, and a check in `scripts/check.sh` for each agent's frontmatter, with 8 new tests.
+- Learned: from the Claude Code docs, the `skills` field injects each skill's full text at startup, and without it a subagent can still load skills through the Skill tool. So agents preload only small core skills and name the rest. `claude-api` is 115 KB and is never preloaded. A missing skill is skipped with a debug-log warning. Subagents can nest up to three levels when given the `Agent` tool; these agents are not.
+- Failed: a probe agent in a project `.claude/agents/` folder made mid-session was not picked up, so plugin-prefixed names in `skills:` and the symlinked `~/.claude/agents` are not tested yet.

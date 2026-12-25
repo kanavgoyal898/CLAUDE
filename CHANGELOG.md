@@ -18,6 +18,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `hooks/no-secrets.pl`, a Claude Code hook that blocks secret files and token-shaped lines in commits and `gh pr` or `gh issue` text, with 35 tests run in CI. The commit scan moved into `hooks/lib/ChangeScan.pm`, shared with `no-emoji.pl` (#18).
 - `hooks/commit-message.pl`, a Claude Code hook that blocks commit messages without a conventional type, with a subject over 72 characters, or without the Co-Authored-By: Claude trailer, and checks PR titles and squash subjects, with 38 tests run in CI (#19).
 - README section with 50 `permissions.ask` rules for the "Ask me first" actions: force, mirror and delete pushes, repo changes and visibility, security settings, releases and tags, and publishing (#20).
+- `agents/` with 11 Claude Code subagents: product manager, software architect, frontend, backend, database, AI/ML and infrastructure engineers, research scientist, QA engineer, code reviewer and security engineer. Each preloads its core skills and loads others when needed. `scripts/check.sh` now checks each agent file for frontmatter, a description and a name that matches the file name, with 8 new tests.
 
 ### Changed
 

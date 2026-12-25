@@ -38,6 +38,64 @@ ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 
 If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
+## Subagents
+
+`agents/` holds 11 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+
+| Agent | Use it for | Preloaded skills | Skills it loads when needed |
+| --- | --- | --- | --- |
+| `product-manager` | Scope, acceptance criteria, ranked backlog, "What's next?", specs and updates | none | `doc-coauthoring`, `internal-comms`, `engineering:standup`, `docx`, `pptx`, `xlsx` |
+| `software-architect` | Designs that span packages or change an API, protocol or data model; decision records | `engineering:architecture`, `engineering:system-design` | `engineering:tech-debt` |
+| `frontend-engineer` | UI, accessibility, browser checks | `frontend-design` | `webapp-testing`, `engineering:debug`, `engineering:testing-strategy` |
+| `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers | `engineering:system-design` | `engineering:debug`, `engineering:testing-strategy`, `mcp-builder`, `claude-api` |
+| `database-engineer` | Schemas, migrations, indexes, queries | `engineering:system-design` | `engineering:deploy-checklist`, `engineering:architecture`, `engineering:debug` |
+| `ai-ml-engineer` | LLM and model features, prompts, agents, evals | none | `claude-api`, `mcp-builder`, `engineering:debug`, `engineering:testing-strategy`, `dataviz` |
+| `infrastructure-engineer` | CI, GitHub Actions, containers, deploys, incidents, runbooks | `engineering:deploy-checklist` | `engineering:incident-response`, `engineering:debug`, `engineering:documentation` |
+| `research-scientist` | Prior art, comparisons, experiments, analysis | none | `dataviz`, `pdf`, `xlsx`, `claude-api`, `doc-coauthoring` |
+| `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks | `engineering:testing-strategy` | `webapp-testing`, `engineering:debug` |
+| `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan | `engineering:code-review` | `engineering:testing-strategy`, `engineering:tech-debt` |
+| `security-engineer` | Security review of a change or threat model of a design | `engineering:code-review` | built-in `security-review`, `engineering:architecture` |
+
+Rules that all of them share:
+
+- A preloaded skill's full text loads when the agent starts, so only small, core skills are preloaded. The others load through the Skill tool when the task needs them. `claude-api` is over 100 KB, so it is never preloaded. A skill that is not installed is skipped, and the agent says so in its report.
+- The `engineering:` skills come from the `engineering` plugin, and the others from Anthropic's bundled skills. Without them, the agents still work from their own instructions.
+- A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
+- Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
+- No agent can start other agents. The main session decides who works.
+- `code-reviewer` and `security-engineer` cannot edit files, so their review stays independent of the fix.
+
+A new feature usually flows like this. Small changes skip the steps they don't need.
+
+```mermaid
+flowchart LR
+  U[User request] --> PM[product-manager: scope and checks]
+  PM --> R{Approach uncertain?}
+  R -- yes --> RS[research-scientist]
+  RS --> SA
+  R -- no --> SA[software-architect: plan and PR split]
+  SA --> UA{User approves plan}
+  UA --> B[frontend, backend, database, ai-ml or infrastructure engineer]
+  B --> QA[qa-engineer]
+  QA --> CR[code-reviewer]
+  QA --> SE[security-engineer, when the change touches security]
+  CR --> M[Main session: fix, PR, CI, user review]
+  SE --> M
+```
+
+For a consequential decision, `CLAUDE.md` asks for opposing analyses: `software-architect` recommends, and `code-reviewer` challenges the plan.
+
+To install, symlink the folder into `~/.claude/`, with `REPO_DIR` set as in Install. Then start a new session and run `/agents` to see them.
+
+```sh
+if [ -e ~/.claude/agents ] && [ ! -L ~/.claude/agents ]; then
+  mv ~/.claude/agents ~/.claude/agents.bak.$(date +%Y%m%d%H%M%S)
+fi
+ln -sfn "$REPO_DIR/agents" ~/.claude/agents
+```
+
+To use one directly, name it: "use the qa-engineer agent to reproduce this bug". Claude also delegates on its own when a task matches an agent's description.
+
 ## Hooks
 
 `hooks/guard-main.pl` is a Claude Code hook that backs up the rule "never commit to `main` directly". Before each Bash command Claude runs, it blocks:
@@ -176,7 +234,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, or a file in `agents/` lacks frontmatter with a description and a name that matches the file name. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh

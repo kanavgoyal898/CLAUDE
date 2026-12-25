@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Repo checks: CLAUDE.md stays under the line limit, and no tracked text file contains emoji.
+# Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
+# and every subagent file in agents/ has a name and a description.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -48,6 +49,32 @@ git ls-files -z | perl -0 -e '
   }
   exit $bad;
 ' || status=1
+
+# Subagent files in agents/: Claude Code skips a file without frontmatter or a description,
+# and a name that differs from the file name makes the agent hard to find. README.md is docs.
+while IFS= read -r -d '' file; do
+  [ "$(basename "$file")" = README.md ] && continue
+  # Print the name and description from the frontmatter, or nothing if it is missing or unclosed.
+  front=$(awk '
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { closed = 1; exit }
+    /^name:/        { sub(/^name:[ \t]*/, "");        name = $0 }
+    /^description:/ { sub(/^description:[ \t]*/, ""); desc = $0 }
+    END { if (closed) printf "%s\n%s\n", name, desc }
+  ' "$file")
+  if [ -z "$front" ]; then
+    echo "$file: no frontmatter; start the file with --- lines around name and description"
+    status=1; continue
+  fi
+  name=$(printf '%s\n' "$front" | sed -n 1p)
+  desc=$(printf '%s\n' "$front" | sed -n 2p)
+  if [ "$name" != "$(basename "$file" .md)" ]; then
+    echo "$file: name '$name' does not match the file name"; status=1
+  fi
+  if [ -z "$desc" ]; then
+    echo "$file: missing description; Claude uses it to decide when to delegate"; status=1
+  fi
+done < <(git ls-files -z -- 'agents/*.md')
 
 [ "$status" -eq 0 ] && echo "All checks passed."
 exit "$status"

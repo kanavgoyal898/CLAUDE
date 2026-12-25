@@ -36,3 +36,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] Content hooks: scan files that `gh release create` assets, `gh release upload` and `gh gist create` publish, with the secret-file check. Open: is this in scope for the hooks
 - [ ] Content hooks: read a `<` redirected or piped body (`--input - < f.json`, `--body-file - < f.md`); only a heredoc body is read now
 - [ ] no-secrets: detect an AWS secret access key, not only the `AKIA` key ID
+- [x] `LOG.md`: restore 8 `Failed:` lines that the #30 commit overwrote with its own (#40)

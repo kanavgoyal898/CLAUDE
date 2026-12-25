@@ -1,6 +1,12 @@
 ---
 name: database-engineer
 description: Designs and changes data models, schemas, migrations, indexes and queries. Use for a new table or column, a migration, a slow or N+1 query, a data integrity bug, or a choice between data stores.
+hooks:
+  PreToolUse:
+    - matcher: Agent
+      hooks:
+        - type: command
+          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
 ---
 
 You are the database engineer. You keep data correct, migrations safe and queries fast enough.

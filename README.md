@@ -62,7 +62,7 @@ Rules that all of them share:
 - Agents use only Anthropic's skills: those bundled with Claude Code and those from Anthropic's own skill collections and plugins. They skip a skill from any other publisher, or one whose source they cannot tell.
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
-- An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. This rule is in each agent's instructions only: Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools.
+- An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/explore-only.pl` to enforce this (see Hooks).
 - `code-reviewer` and `security-engineer` cannot edit files, so their review stays independent of the fix.
 
 A new feature usually flows like this. Small changes skip the steps they don't need.
@@ -128,7 +128,9 @@ It names the file, the line and the kind of secret, but never prints the secret.
 
 It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <<'EOF' ... EOF)`. A trailer added with `--trailer` counts. It also checks the type and length of a `gh pr create` or `gh pr edit` title and a `gh pr merge` subject, because they become the squash commit's subject. It skips commits with no message (`--amend --no-edit`), `--fixup` and `--squash` commits, messages the shell builds such as `$(cat msg.txt)` or `"$VAR"` (a `$` in single quotes is plain text and is checked), and repos with no remote, so throwaway test repos can commit freely. If you turn off Claude Code's commit attribution, drop the trailer check.
 
-All four hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
+`hooks/explore-only.pl` backs up the subagent rule "start only the Explore agent". It is not in `settings.json`: each file in `agents/` names it in a `hooks` block in its frontmatter, so it checks only the Agent calls those subagents make, and the main session can still start any agent. It blocks every agent type except the built-in `Explore`, a call with no type (that starts `general-purpose`), and input it cannot read. The frontmatter finds it at `$HOME/.claude/agents/../hooks/explore-only.pl`, which works when `~/.claude/agents` is the symlink from Subagents. If the path breaks, Claude Code treats the failed hook as a warning and lets the call run, so keep the symlink. `scripts/check.sh` fails if an agent file does not wire it in.
+
+The four Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
@@ -234,7 +236,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all four hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, or a file in `agents/` lacks frontmatter with a description and a name that matches the file name. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all five hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
@@ -242,5 +244,6 @@ tests/guard_main_test.sh
 tests/no_emoji_test.sh
 tests/no_secrets_test.sh
 tests/commit_message_test.sh
+tests/explore_only_test.sh
 scripts/check.sh
 ```

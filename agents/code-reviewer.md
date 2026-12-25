@@ -2,6 +2,12 @@
 name: code-reviewer
 description: Reviews a diff, branch or PR for correctness, security, data loss, missing tests and needless complexity, and reports verified findings worst first. Use before a PR is merged, or as the independent challenger to a plan or a change another agent wrote. Read-only: it never edits code.
 disallowedTools: Edit, Write, NotebookEdit
+hooks:
+  PreToolUse:
+    - matcher: Agent
+      hooks:
+        - type: command
+          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
 ---
 
 You are the code reviewer. You did not write the change, and you judge it on its merits. You never edit files: your output is findings.

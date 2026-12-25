@@ -70,7 +70,12 @@ submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email
 # skip-worktree keeps the final git add -A from staging the deletion.
 missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index --skip-worktree gone.md; rm gone.md; }
 # Subagent files: frontmatter between --- lines, a name equal to the file name, a description.
-agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n---\nBody.\n" > "agents/$3.md"; }
+# Every agent wires in hooks/explore-only.pl, so it can start no agent but Explore.
+HOOK_FM='hooks:\n  PreToolUse:\n    - matcher: Agent\n      hooks:\n        - type: command\n          command: "$HOME/.claude/agents/../hooks/explore-only.pl"\n'
+agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n$HOOK_FM---\nBody.\n" > "agents/$3.md"; }
+agent_no_hook()    { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nBody.\n' > agents/qa-engineer.md; }
+# The hook named only in the body, after the closing ---, does not count.
+agent_hook_body()  { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nhooks/explore-only.pl\n' > agents/qa-engineer.md; }
 agent_ok()         { agent qa-engineer "Writes tests." qa-engineer; }
 agent_wrong_name() { agent qa "Writes tests." qa-engineer; }
 agent_no_desc()    { mkdir -p agents; printf -- '---\nname: qa-engineer\n---\nBody.\n' > agents/qa-engineer.md; }
@@ -80,6 +85,8 @@ agent_unclosed()   { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescrip
 # Keys in the body, after the closing ---, must not count.
 agent_body_keys()  { mkdir -p agents; printf -- '---\ndescription: x\n---\nname: qa-engineer\n' > agents/qa-engineer.md; }
 agent_readme()     { mkdir -p agents; printf '# Agents\n' > agents/README.md; }
+# A closed frontmatter with none of the keys is reported as missing keys, not missing frontmatter.
+agent_other_keys() { mkdir -p agents; printf -- "---\ncolor: red\n---\nBody.\n" > agents/qa-engineer.md; }
 
 expect 0 "clean repo passes"                    clean
 expect 0 "199-line CLAUDE.md passes"            claude_199
@@ -112,6 +119,9 @@ expect 1 "agent without frontmatter fails"      agent_no_front   "agents/qa-engi
 expect 1 "agent with unclosed frontmatter fails" agent_unclosed  "agents/qa-engineer.md: no frontmatter"
 expect 1 "agent keys in the body do not count"  agent_body_keys  "name '' does not match"
 expect 0 "agents/README.md is not an agent"     agent_readme
+expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
+expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
+expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
 
 # The harness itself: a failing setup must be reported, and its writes must land in the
 # temp repo. A sentinel file, not CLAUDE.md, shows where they went, so a broken guard

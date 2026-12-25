@@ -69,6 +69,13 @@ dangling_symlink() { ln -s nowhere.md dangling.md; }
 submodule()        { git init -q sub; git -C sub -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init; }
 # skip-worktree keeps the final git add -A from staging the deletion.
 missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index --skip-worktree gone.md; rm gone.md; }
+# Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
+# being a wildcard. A :* followed by more text is a plain wildcard.
+rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
+rule_wildcard()    { printf '      "Bash(git push* :**)", "Bash(npm publish*)"\n' > README.md; }
+rule_in_table()    { printf '| Push | `git push* :*` |\n' > README.md; }
+# A trailing :* with no other * is the old prefix syntax used on purpose, and is valid.
+rule_legacy()      { printf '      "Bash(npm run:*)"\n' > README.md; }
 
 expect 0 "clean repo passes"                    clean
 expect 0 "199-line CLAUDE.md passes"            claude_199
@@ -93,6 +100,10 @@ expect 0 "symlink passes"                       symlink_file
 expect 0 "dangling symlink passes"              dangling_symlink
 expect 0 "submodule passes"                     submodule
 expect 1 "missing tracked file fails"           missing_file     "gone.md: tracked but missing"
+expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
+expect 0 "a :* inside a rule passes"            rule_wildcard
+expect 0 "a :* outside a quoted rule passes"    rule_in_table
+expect 0 "a plain prefix rule passes"           rule_legacy
 
 # The harness itself: a failing setup must be reported, and its writes must land in the
 # temp repo. A sentinel file, not CLAUDE.md, shows where they went, so a broken guard

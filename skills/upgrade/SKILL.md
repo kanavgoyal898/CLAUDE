@@ -20,11 +20,16 @@ If the user named one, use it. Otherwise list what is outdated with the repo's o
 (`npm outdated`, `pip list --outdated`, `uv tree --outdated`, `cargo outdated` if installed) and
 the open bot PRs (`gh pr list --search "author:app/dependabot"`, the same for Renovate). Rank:
 known vulnerabilities first (`npm audit`, `pip-audit` if installed,
-`gh api repos/{owner}/{repo}/dependabot/alerts --jq '.[].dependency.package.name'`), then
-patch, minor and major releases. Show the ranked list, recommend one, and let the user choose.
+`gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open' --jq '.[].dependency.package.name'`;
+a 403 or 404 there means alerts are off or not visible to you: say so), then patch, minor and
+major releases. Show the ranked list, recommend one, and let the user choose.
 
-For a Dependabot or Renovate PR, run steps 2 and 4 on that PR's branch instead of opening a new
-one, then hand it to the `merge` skill when the user says "merge".
+For a Dependabot or Renovate PR, work on that PR instead of opening a new one. If it moves more
+than one dependency (a grouped PR), tell the user it breaks the one-per-PR rule and offer to
+split it into single PRs. Otherwise run the baseline check on its base commit
+(`git worktree add --detach <scratchpad>/base <base-sha>`), then step 2, the pin and lockfile
+checks at the end of step 3 on its branch, and step 4. Fix a tag or branch pin it wrote. Hand it
+to the `merge` skill when the user says "merge".
 
 ## 2. Read before changing
 
@@ -34,10 +39,13 @@ one, then hand it to the `merge` skill when the user says "merge".
   `gh release list -R <owner>/<repo>` and `gh release view <tag> -R <owner>/<repo>`). Note breaking
   changes, removed or renamed APIs, a new minimum runtime, and changed defaults. Find which of
   them this repo uses: `git grep` for the changed names.
-- Check the source: the new version's repository URL is the same as the current one's
-  (`npm view <name>@<new> repository.url`, the PyPI project links). A new repository, new
-  install scripts (`npm view <name>@<new> scripts`), or a release only a few days old is a reason
-  to stop and tell the user before installing it: installing runs that code.
+- Check the source: the new version's repository is the same as the current one's. npm:
+  `npm view <name>@<new> repository.url`. PyPI:
+  `curl -fsSL https://pypi.org/pypi/<name>/<new>/json | jq .info.project_urls`. Cargo:
+  `cargo info <name>@<new>`. GitHub Actions: the same `<owner>/<repo>`, and the tag is a release
+  there (`gh release view <tag> -R <owner>/<repo>`). A new repository, new install scripts
+  (`npm view <name>@<new> scripts`), or a release only a few days old is a reason to stop and tell
+  the user before installing it: installing runs that code.
 
 ## 3. Change the pin
 
@@ -50,8 +58,11 @@ git switch -c chore/upgrade-<name>-<version>    # fix/upgrade-... for a security
 An app pins exact versions; a published library keeps a range. Use the repo's tool so the
 lockfile follows:
 
-- npm: `npm install <name>@<version> --save-exact` (app) or `npm install <name>@^<version>`
-  (library). With pnpm or yarn, the same through that tool.
+- npm: update the lockfile without running anything first:
+  `npm install <name>@<version> --save-exact --package-lock-only --ignore-scripts` (app; a
+  library uses `<name>@^<version>`). Find new packages in `package-lock.json`, and stop and tell
+  the user about any new one with `"hasInstallScript": true`. Then `npm ci`. With pnpm or yarn,
+  the same through that tool.
 - Python: change the line in `pyproject.toml` or `requirements*.in`, then the repo's lock step
   (`uv lock --upgrade-package <name>`, `pip-compile --upgrade-package <name>`, `poetry update
   <name>`).

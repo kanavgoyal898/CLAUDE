@@ -129,8 +129,8 @@ sub segments {
                 if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $owner->{heredoc} .= $1; $i += length $& }
                 # No end line: this << is more likely a misread shift than a body, so keep the
                 # text on the owner and also read it as commands. A real body that never ends
-                # can then only block more.
-                else { $owner->{heredoc} .= $rest; last }
+                # can then only block more. Later heredocs on the line are still skipped.
+                else { $owner->{heredoc} .= $rest }
             }
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {

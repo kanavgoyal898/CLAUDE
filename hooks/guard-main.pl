@@ -79,8 +79,9 @@ sub block {
 
 sub unknown {
     my ($what) = @_;
-    print STDERR "Blocked by guard-main: cannot tell which repo \"$what\" runs in, because a\n",
-        "path in the command depends on a value only the shell knows, such as \$(mktemp -d).\n",
-        "Run it again with the repo's absolute path, or with git -C <path>.\n";
+    print STDERR "Blocked by guard-main: cannot tell which repo \"$what\" runs in. A path in the\n",
+        "command depends on a value only the shell knows, such as \$(mktemp -d), or a subshell\n",
+        "changed the folder. Run it as its own command, or with the repo's absolute path:\n",
+        "cd /abs/path or git -C /abs/path.\n";
     exit 2;
 }

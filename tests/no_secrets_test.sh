@@ -108,6 +108,18 @@ fresh c7;  expect 0 "a token outside a commit runs"             "echo $github; g
 fresh c8;  printf '.env\n' > "$repo/.gitignore"; git_q -C "$repo" add .gitignore; git_q -C "$repo" commit -q -m ignore
            printf 'X=1\n' > "$repo/.env"
            expect 0 "an ignored .env with add -A runs"          "git add -A && git commit -m ok"
+fresh s1;  stage .env 'API_KEY=abc'
+           expect 2 "a cd inside ( ) does not skip the scan"    "(cd $tmp && ls); git commit -m ok"
+fresh s2;  stage .env 'API_KEY=abc'; git -C "$repo" switch -q -c side
+           expect 2 "a case after { does not skip the scan"     "cd $tmp; (cd $repo && { case a in a) :;; esac; } && git commit -m ok)"
+fresh s3;  printf 'base\n' > "$repo/config.py"; git_q -C "$repo" add config.py; git_q -C "$repo" commit -q -m cfg
+           printf 'k = "%s"\n' "$github" >> "$repo/config.py"; mkdir -p "$tmp/elsewhere"
+           expect 2 "a subshell folder does not skip a git add scan" "(cd $tmp/elsewhere && ls); git add config.py && git commit -m ok"
+fresh s4;  printf 'k = "%s"\n' "$github" > "$repo/new.py"
+           expect 2 "a subshell folder does not skip a new file scan" "(cd $tmp/elsewhere && ls); git add new.py && git commit -m ok"
+fresh s5;  stage .env 'API_KEY=abc'
+           expect 2 "a variable changed in a subshell blocks"   "( d=$repo; ts=\$(date +%s); cd \$d && git commit -m ok )"
+fresh s6;  expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d)" && git commit --allow-empty -m ok'
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

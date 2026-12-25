@@ -15,6 +15,12 @@ my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! i
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 
+# A variable value that expand() cannot resolve, so a path built from it is unknown.
+use constant UNKNOWN_VALUE => '$(unknown)';
+# The most subshells open at once that the parser follows; past it the folder is unknown, so a
+# deeply nested command stays fast and still fails closed.
+use constant MAX_OPEN_SUBSHELLS => 64;
+
 # The Bash command and its folder from the hook input on stdin, or nothing for any other
 # input. Unreadable input must never block every command.
 sub read_input {
@@ -31,12 +37,41 @@ sub read_input {
 # expands holds one flag per word: true when the shell would expand something in it, such
 # as $HOME or $(cmd) outside single quotes. heredoc holds the bodies of heredocs the command
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
+#
+# A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
+# tell a subshell's ) from another ), such as a case pattern, a comment or ${x//(/}, so a )
+# never moves the folder somewhere else. If the folder differs from the one saved at any (
+# still open, or the ) has no (, the folder becomes unknown, and so does each variable that
+# differs. The hooks block a commit in an unknown folder, so a misread paren can make them
+# block more, never check less. A cd to an absolute path makes the folder known again.
 sub commands {
     my ($command, $dir) = @_;
     my $prev_dir = $dir;
     my %vars;
-    my @out;
+    my (@saved, @out);
+    my $too_deep = 0;                                   # opens past MAX_OPEN_SUBSHELLS
     for my $seg (segments($command)) {
+        if ($seg->{open}) {
+            if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
+            push @saved, [$dir, $prev_dir, {%vars}];
+            next;
+        }
+        if ($seg->{close}) {
+            if ($too_deep) {                            # not compared, so nothing set inside is known
+                $too_deep--;
+                $vars{$_} = UNKNOWN_VALUE for keys %vars;
+                next;
+            }
+            my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
+            for my $snap (@open) {
+                my ($sdir, $sprev, $svars) = @$snap;
+                ($dir, $prev_dir) = (undef, undef) unless same($dir, $sdir) && same($prev_dir, $sprev);
+                for my $name (keys %vars, keys %$svars) {
+                    $vars{$name} = UNKNOWN_VALUE unless same($vars{$name}, $svars->{$name});
+                }
+            }
+            next;
+        }
         my @w = @{ $seg->{words} };
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
             $vars{$1} = $2;
@@ -52,6 +87,7 @@ sub commands {
             shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
             my $target = $w[0] // $ENV{HOME};
             my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
+            $new = undef if $too_deep;                     # past the cap, even an absolute cd
             ($prev_dir, $dir) = ($dir, $new);
             next;
         }
@@ -62,6 +98,21 @@ sub commands {
     }
     return @out;
 }
+
+# True when a path uses a variable that the subshell rule made unknown, directly or through
+# other variables, as in G=$F; assignments are stored unexpanded.
+sub depends_on_unknown {
+    my ($path, $vars, $seen) = @_;
+    $seen //= {};
+    while ($path =~ /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g) {
+        my $name = $1;
+        next if $seen->{$name}++ || !defined $vars->{$name};
+        return 1 if $vars->{$name} eq UNKNOWN_VALUE || depends_on_unknown($vars->{$name}, $vars, $seen);
+    }
+    return 0;
+}
+
+sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }
 
 # Split a command into simple commands, each { words => [unquoted words], expands => [flags],
 # heredoc => text }. Separators count only outside quotes. Top-level heredoc bodies are not
@@ -116,6 +167,7 @@ sub segments {
             my $end = arith_end($s, $i);
             $arith_end = $end if defined $end && $end > $arith_end;
             $finish_segment->();
+            push @segments, { open => 1 }, { open => 1 };
             $i += 2;
         } elsif ($i >= $arith_end && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
             push @heredocs, [$2, $cur];                  # the body starts after this line
@@ -135,6 +187,8 @@ sub segments {
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {
             $finish_segment->();
+            push @segments, { open => 1 } if $c eq '(';
+            push @segments, { close => 1 } if $c eq ')';
             $i++;
         } elsif ($c =~ /\s/) {
             $finish_word->();
@@ -192,10 +246,11 @@ sub expand {
 
 sub resolve {
     my ($base, $path, $vars) = @_;
-    return undef unless defined $base;
     $path = expand($path, $vars);
     return undef unless defined $path;
-    return File::Spec->file_name_is_absolute($path) ? $path : File::Spec->catdir($base, $path);
+    return $path if File::Spec->file_name_is_absolute($path);  # known even when $base is not
+    return undef unless defined $base;
+    return File::Spec->catdir($base, $path);
 }
 
 sub is_git { my ($cmd) = @_; return basename($cmd->{words}[0]) eq 'git' }

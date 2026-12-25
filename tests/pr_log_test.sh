@@ -62,6 +62,7 @@ expect 2 "the block says what to do"                   wt-unlogged  'gh pr creat
 expect 2 "an uncommitted entry does not count"         wt-dirty     'gh pr create -t x -b y' "not committed yet"
 expect 2 "the block names the steps to fix it"     wt-unlogged 'gh pr create -t x -b y' "push, then run gh pr create again"
 expect 0 "a stacked branch passes against main"        wt-stacked   'gh pr create -t x -b y'
+expect 2 "an unknown folder blocks, as the other hooks do" wt-logged '(cd .. && ls) && gh pr create -t x -b y' "cannot tell which repo"
 expect 2 "a stacked branch is blocked on its own base" wt-stacked   'gh pr create --base feat/logged -t x -b y'
 expect 2 "-B gives the base too"                       wt-stacked   'gh pr create -B feat/logged -t x -b y'
 expect 2 "--base= gives the base too"                  wt-stacked   'gh pr create --base=feat/logged -t x -b y'
@@ -80,7 +81,8 @@ expect 2 "a draft PR is checked too"                   wt-unlogged  'gh pr creat
 expect 0 "a repo without LOG.md is skipped"            nolog        'gh pr create -t x -b y'
 expect 0 "a PR that adds the first LOG.md passes"      firstlog     'gh pr create -t x -b y'
 expect 0 "outside a repo, git and gh fail on their own" not-a-repo  'gh pr create -t x -b y'
-expect 0 "an unknown folder is let through"            wt-unlogged  'cd "$(mktemp -d)" && gh pr create -t x -b y'
+expect 2 "an unknown folder is blocked"                wt-unlogged  'cd "$(mktemp -d)" && gh pr create -t x -b y' "cannot tell which repo"
+expect 2 "a top-level case makes the folder unknown" wt-logged    'case a in a) :;; esac; gh pr create -t x -b y' "cannot tell which repo"
 expect 0 "gh pr list is not checked"                   wt-unlogged  'gh pr list'
 expect 0 "gh pr view is not checked"                   wt-unlogged  'gh pr view 3'
 expect 0 "gh issue create is not checked"              wt-unlogged  'gh issue create -t x -b y'

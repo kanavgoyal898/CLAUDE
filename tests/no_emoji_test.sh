@@ -44,6 +44,9 @@ fresh m5;  printf 'fix: x %s\n' "$rocket" > "$tmp/msg.txt"
            expect 2 "an emoji in a -F file is blocked"         "git commit -F $tmp/msg.txt"
 fresh s1;  printf 'hi %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md
            expect 2 "an emoji in a staged file is blocked"     "git commit -m ok"
+fresh s1b; printf 'hi %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md; mkdir -p "$tmp/elsewhere"
+           expect 2 "a subshell cd does not skip the file scan"  "(cd $tmp/elsewhere && ls); git commit -m ok"
+fresh s1c; expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d)" && git commit --allow-empty -m ok'
 fresh s2;  printf 'hi %s\n' "$rocket" > "$repo/new.md"
            expect 2 "add then commit checks untracked files"   "git add -A && git commit -m ok"
 fresh s3;  printf 'base %s\n' "$rocket" > "$repo/base.txt"
@@ -69,6 +72,16 @@ fresh r4;  printf '++ counter %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add
 fresh r5;  expect 2 "an emoji in gh pr merge is blocked"       "gh pr merge 17 --squash --body \"done $rocket\""
 fresh r6;  printf 'done %s\n' "$rocket" > "$tmp/body.md"
            expect 2 "an emoji in a gh --body-file is blocked"  "gh pr create --title x --body-file $tmp/body.md"
+fresh r6b; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a relative --body-file is checked"        "gh pr create --title x --body-file body.md"
+           expect 2 "a relative --body-file in an unknown folder blocks" "case a in a) :;; esac; gh pr create --title x --body-file body.md"
+fresh r6c; expect 0 "an unknown folder does not block plain gh text" "case a in a) :;; esac; gh pr comment 1 --body ok"
+fresh r6d; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a --body-file from an unknown variable blocks" "F=$repo/body.md; (F=x); gh pr create --title x --body-file \$F"
+fresh r6e; printf 'fix: x %s\n' "$rocket" > "$repo/msg.txt"
+           expect 2 "a commit -F from an unknown variable blocks" "F=$repo/msg.txt; (F=x); git commit --allow-empty -F \$F"
+fresh r6f; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a variable that points to an unknown one blocks" "F=$repo/body.md; (F=x); G=\$F; gh pr create --title x --body-file \$G"
 fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
 fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
            git -C "$repo" config diff.relative true

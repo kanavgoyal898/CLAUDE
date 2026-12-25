@@ -27,7 +27,13 @@ exit 0;
 sub check {
     my ($cmd) = @_;
     my $dir = $cmd->{dir};
-    return unless defined $dir && -d $dir;
+    if (!defined $dir) {                                 # fail closed, as the other hooks do
+        print STDERR "Blocked by pr-log: cannot tell which repo \"gh pr create\" runs in, so its $LOG\n",
+            "cannot be checked. A path in the command depends on a value only the shell knows, or a\n",
+            "subshell changed the folder. Run it as its own command, or cd to the repo's absolute path.\n";
+        exit 2;
+    }
+    return unless -d $dir;
     my @where = ('-C', $dir);
     my $top = line(\@where, 'rev-parse', '--show-toplevel');
     return unless length $top;

@@ -123,7 +123,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Destructive or public actions show exactly what will happen before they run.
 - CLI output is meant for people: aligned columns, clear headings, color only where it helps. Error messages say what went wrong and what to do next, never a raw stack trace.
 - Commit an example for every config file the app reads (`.env.example`, `config.example.toml`), with safe placeholder values and a comment per key. Git-ignore the real files. When a required value is missing, fail at startup with a message that names it.
-- Apps pin exact dependency versions; published libraries keep version ranges. Both commit the lockfile. Pin GitHub Actions to a commit hash. Upgrade one dependency per PR: read its changelog and run the full check. Propose Dependabot or Renovate where missing.
+- Apps pin exact dependency versions; published libraries keep version ranges. Both commit the lockfile. Pin GitHub Actions to a commit hash. Upgrade one dependency per PR with the `upgrade` skill. Propose Dependabot or Renovate where missing.
 
 ## Documentation
 

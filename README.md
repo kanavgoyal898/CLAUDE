@@ -22,7 +22,7 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 
 ## Install
 
-Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. The repo is private, so cloning needs `gh auth login` first. Run these commands from the parent directory where you want the clone; it can be anywhere.
+Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. Run these commands from the parent directory where you want the clone; it can be anywhere.
 
 ```sh
 REPO_DIR="$(pwd)/CLAUDE"
@@ -47,6 +47,10 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 ## Credits
 
 The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
+
+## License
+
+MIT. See [LICENSE](LICENSE), which also credits the adapted upstream work.
 
 ## Checks
 

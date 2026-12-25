@@ -24,12 +24,11 @@ known vulnerabilities first (`npm audit`, `pip-audit` if installed,
 a 403 or 404 there means alerts are off or not visible to you: say so), then patch, minor and
 major releases. Show the ranked list, recommend one, and let the user choose.
 
-For a Dependabot or Renovate PR, work on that PR instead of opening a new one. If it moves more
-than one dependency (a grouped PR), tell the user it breaks the one-per-PR rule and offer to
-split it into single PRs. Otherwise run the baseline check on its base commit
-(`git worktree add --detach <scratchpad>/base <base-sha>`), then step 2, the pin and lockfile
-checks at the end of step 3 on its branch, and step 4. Fix a tag or branch pin it wrote. Hand it
-to the `merge` skill when the user says "merge".
+For a Dependabot or Renovate PR, do not work on the bot's branch: the bot rewrites it, and
+its commits bypass the checks below. Take the dependency and target version from it and make the
+upgrade yourself through steps 2 to 5, one dependency per PR even if the bot grouped several.
+Link the bot PR in yours; Dependabot closes its own PR once the dependency is updated, and a
+Renovate PR can be closed after yours merges, with the user's approval.
 
 ## 2. Read before changing
 
@@ -43,8 +42,12 @@ to the `merge` skill when the user says "merge".
   `npm view <name>@<new> repository.url`. PyPI:
   `curl -fsSL https://pypi.org/pypi/<name>/<new>/json | jq .info.project_urls`. Cargo:
   `cargo info <name>@<new>`. GitHub Actions: the same `<owner>/<repo>`, and the tag is a release
-  there (`gh release view <tag> -R <owner>/<repo>`). A new repository, new install scripts
-  (`npm view <name>@<new> scripts`), or a release only a few days old is a reason to stop and tell
+  there (`gh release view <tag> -R <owner>/<repo>`). Then compare who published it with who published the current version, because the
+  repository field is whatever the publisher wrote: npm `npm view <name>@<old> _npmUser` and the
+  same for `<new>`, and `npm audit signatures` after step 3; PyPI the release page's publisher
+  and any attestation; Cargo `curl -fsSL https://crates.io/api/v1/crates/<name>/owners`. A new
+  repository, a new publisher, new install scripts (`npm view <name>@<new> scripts`), or a
+  release only a few days old is a reason to stop and tell
   the user before installing it: installing runs that code.
 
 ## 3. Change the pin
@@ -59,9 +62,11 @@ An app pins exact versions; a published library keeps a range. Use the repo's to
 lockfile follows:
 
 - npm: update the lockfile without running anything first:
-  `npm install <name>@<version> --save-exact --package-lock-only --ignore-scripts` (app; a
-  library uses `<name>@^<version>`). Find new packages in `package-lock.json`, and stop and tell
-  the user about any new one with `"hasInstallScript": true`. Then `npm ci`. With pnpm or yarn,
+  `npm install <name>@<version> --save-exact --package-lock-only --ignore-scripts` for an app,
+  `npm install <name>@^<version> --package-lock-only --ignore-scripts` for a library. In the
+  lockfile diff, list every package added or moved to a new version that has
+  `"hasInstallScript": true`, and stop and tell the user about each one that did not run install
+  scripts before. Then `npm ci`. With pnpm or yarn,
   the same through that tool.
 - Python: change the line in `pyproject.toml` or `requirements*.in`, then the repo's lock step
   (`uv lock --upgrade-package <name>`, `pip-compile --upgrade-package <name>`, `poetry update

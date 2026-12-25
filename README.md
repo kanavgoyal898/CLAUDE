@@ -28,6 +28,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | Hook | Event | What it does |
 | --- | --- | --- |
 | `guard-main.pl` | Before each Bash command | Blocks `git commit` on `main` or `master`, and pushes that would update them |
+| `ask-destructive.pl` | Before each Bash command | Asks you before a command that destroys work git cannot bring back, such as `rm -rf`, `git reset --hard` or `git clean -f`. The rules are in `ask-destructive.policy` |
 | `block-emoji.pl` | Before each Bash command | Blocks commits and `gh` text (pr, issue, release and api) that contain emoji |
 | `block-secrets.pl` | Before each Bash command | Blocks secret files and token-shaped lines in commits and `gh` text |
 | `check-commit.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
@@ -291,6 +292,8 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/restore-context.pl` backs up the rule "commit at each passing step, so work can resume from git". You prefer a fresh session to a compacted one. When a compaction happens anyway, the summary can drop where the work stands, so this SessionStart hook runs only for the `compact` source and adds context from git. It names the branch and the last commit, and lists the uncommitted files, up to 20 by name. That text comes from the repo, so each value is quoted, with control characters made spaces and cut to 100 characters, and the context says it is data, not instructions. `git status` runs with `core.fsmonitor` off and no optional locks, so the repo's config cannot run a command through it. When `CLAUDE_AUTOPILOT=1` is set, as `scripts/autopilot.sh` does, it also says to commit what passes, update `HANDOFF.md` and end the session, so the loop starts a fresh one. It points to an untracked `HANDOFF.md`, with the same checks as `offer-handoff.pl`. Then it says to read the task list and the files being changed again before editing. Git already holds the saved state, so there is no separate save hook. It never blocks a session; on bad input or outside a repo it prints nothing.
 
+`hooks/ask-destructive.pl` backs up the rule "ask me first before deleting files or data you didn't create". It asks instead of blocking: it returns the hook `ask` decision, so Claude Code shows a permission prompt with the reason, and the command runs once you approve. Asking keeps the hook usable in repos whose own work is deleting things. Each rule in `hooks/ask-destructive.policy` is a Perl regex and a reason, matched against each simple command with the program's folder, `sudo`, `env`, assignments and git's global options removed, so `git -C dir reset --hard` and `/bin/rm -fr x` still match. A space inside one quoted word does not count as a space, so a commit message or a `grep` pattern that mentions `rm -rf` does not ask. The shipped rules cover recursive `rm`, `find -delete` and `-exec rm`, `shred`, `dd of=`, disk erasing, `git reset --hard`, `git clean -f`, `git checkout --` and `.`, `git restore` of the work tree, `git branch -D`, `git stash drop` and `clear`, `git worktree remove --force`, history rewrites, `git reflog expire`, and `DROP` or `TRUNCATE` in a database shell. A plain `rm file` does not ask, or the prompts would stop being read. Edit the policy to change them, or set `ASK_DESTRUCTIVE_POLICY` to a file of your own, which replaces it. A rule that does not compile is skipped, so a typo cannot stop every command, and `scripts/check.sh` fails on one in the shipped file. In a headless `claude -p` session nobody can answer, so Claude Code refuses the command, which is what autopilot needs. Whether a hook `ask` still prompts in `bypassPermissions` mode is not documented. A script, an alias or `bash -c "..."` gets past it.
+
 `hooks/require-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
 
 The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
@@ -306,7 +309,7 @@ The hooks were renamed to the verb-object rule in [Names](#names). If your `sett
 
 The old `no-secrets: allow` marker still works in test files.
 
-The five Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
+The six Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
@@ -318,6 +321,7 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
         "matcher": "Bash",
         "hooks": [
           { "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/ask-destructive.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/block-emoji.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/block-secrets.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/check-commit.pl" },

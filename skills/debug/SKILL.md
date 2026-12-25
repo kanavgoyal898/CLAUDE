@@ -26,6 +26,9 @@ Write the test at the lowest level that shows the bug: unit for logic, integrati
 boundary, system for a whole flow. Use the real input that failed, not a contrived one. Run it
 and watch it fail for the reason the bug report gives, not for a typo in the test.
 
+For a flaky bug, the test controls the cause that varies, such as a fake clock, a fixed seed, a
+forced order or a fake network, so it fails every time. Tests stay deterministic.
+
 ## 3. Narrow it down
 
 Treat each idea as a hypothesis with a check that can prove it wrong.
@@ -33,7 +36,10 @@ Treat each idea as a hypothesis with a check that can prove it wrong.
 - Read the code on the failing path, and the tests near it. Write down what each step should
   hold, then print or assert it to find the first step that is wrong.
 - Split the search in half each time: half of the input, half of the code path, or half of the
-  history with `git bisect run <test>` in a scratch clone between a good and a bad commit.
+  history. For history, save the reproduction as a script outside the repo, since the new test
+  is not in old commits. Make it exit 0 for good, 1 for bad and 125 for a commit that does not
+  build. Then run `git bisect run /abs/path/repro.sh` in a scratch clone with its dependencies
+  installed, between a good and a bad commit.
 - Compare a passing case with the failing one and change one difference at a time.
 - Check the boring causes early: a stale build or cache, the wrong version installed, an
   environment variable, a different working folder, a locale or time zone, file permissions.

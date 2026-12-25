@@ -149,12 +149,14 @@ sub segments {
 
 # The index just past the )) that closes the (( at $i, or undef when that (( is not
 # arithmetic: nested subshells such as ((a) && b) close with a single ), and an unclosed
-# (( closes nothing. Only a balanced )) ends arithmetic, so no state outlives it.
+# (( closes nothing. Only a balanced )) on the same line ends arithmetic, so a (( in a
+# # comment cannot reach across a heredoc body to a )) on a later line.
 sub arith_end {
     my ($s, $i) = @_;
     my $depth = 2;
     for my $j ($i + 2 .. length($s) - 1) {
         my $c = substr($s, $j, 1);
+        return undef if $c eq "\n";
         if ($c eq '(') { $depth++ }
         elsif ($c eq ')' && --$depth == 1) { return substr($s, $j + 1, 1) eq ')' ? $j + 2 : undef }
     }

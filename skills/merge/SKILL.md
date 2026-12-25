@@ -21,8 +21,10 @@ Use the number the user gave, or the current branch's PR (`gh pr view --json num
 gh pr view <n> --json state,isDraft,mergeable,baseRefName,headRefName,headRefOid,title
 ```
 
-Stop and tell the user if it is closed, a draft, or not mergeable (conflicts). For conflicts,
-offer to rebase or merge `main` into the branch; do not resolve them silently.
+Stop and tell the user if it is closed or a draft. `mergeable` is `UNKNOWN` for a while after a
+push, while GitHub computes it: wait a few seconds and ask again, up to about a minute. Stop only
+on `CONFLICTING`, and offer to rebase the branch or merge its base into it; do not resolve
+conflicts silently. Keep `baseRefName`: it is the base for every step below.
 
 ## 2. Review
 
@@ -43,33 +45,42 @@ gh pr checks <n> --watch
 gh pr view <n> --json headRefOid --jq .headRefOid   # must equal the commit you last pushed
 ```
 
+Keep that SHA for step 5. If `gh pr checks` says no checks were reported, stop and ask the user:
+the repo may have no CI yet, or a filter that skips this change, and merging without checks is
+their call.
+
 On a failure, read `gh run view <run> --log-failed`, fix it on the branch, push, and wait again.
 
 ## 4. Retarget stacked PRs
 
 A child PR whose base is this PR's branch is closed when that branch is deleted. Before merging,
-move each one to `main`:
+move each one to this PR's own base (`baseRefName` from step 1), not always `main`:
 
 ```sh
 gh pr list --base <head-branch> --json number --jq '.[].number'
-gh api -X PATCH repos/{owner}/{repo}/pulls/<child> -f base=main
+gh api -X PATCH repos/{owner}/{repo}/pulls/<child> -f base=<baseRefName>
 ```
 
-`gh pr edit --base` fails for this. Tell the user which PRs moved; each now needs its own merge.
+`gh pr edit --base` fails for this. A moved child still carries this PR's original commits, which
+the squash merge replaces with one new commit, so after the merge it shows them again or
+conflicts. Tell the user which PRs moved and offer to rebase each one onto the base:
+`git rebase --onto origin/<baseRefName> <this PR's old head SHA> <child-branch>`, then a
+force-with-lease push, which the ask rules make the user approve.
 
 ## 5. Squash merge
 
 ```sh
-gh pr merge <n> --squash --delete-branch --subject "<PR title> (#<n>)"
+gh pr merge <n> --squash --delete-branch --match-head-commit <sha> --subject "<PR title> (#<n>)"
 ```
 
-The subject must be a conventional commit of 72 characters or fewer, including ` (#<n>)`; the
+`--match-head-commit` makes GitHub refuse the merge if anyone pushed after CI passed on `<sha>`;
+then go back to step 3. The subject must be a conventional commit of 72 characters or fewer, including ` (#<n>)`; the
 `commit-message.pl` hook blocks a longer one. Shorten the title's wording, not its type.
 
 ## 6. Clean up and report
 
 ```sh
-git switch main && git pull --ff-only
+git switch <baseRefName> && git pull --ff-only
 git branch -d <head-branch> 2>/dev/null   # gh usually deletes it already
 ```
 

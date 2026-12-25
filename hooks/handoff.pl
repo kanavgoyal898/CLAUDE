@@ -24,8 +24,11 @@ my $path = "$root/$FILE";
 # A link could point anywhere, and a folder is not a handoff.
 exit 0 if -l $path || !-f $path;
 # The rule says never commit it, so a tracked copy came with the repo, not from a session,
-# and its text is not trusted as instructions.
-exit 0 if defined git($root, 'ls-files', '--error-unmatch', '--', $FILE);
+# and its text is not trusted as instructions. macOS file systems ignore case, so a committed
+# Handoff.md also passes the -f test above: match the tracked name in any case.
+my $tracked = git($root, 'ls-files', '--', ":(icase,top)$FILE");
+exit 0 unless defined $tracked;
+exit 0 if length $tracked;
 
 print encode_json({
     hookSpecificOutput => {

@@ -32,6 +32,8 @@ dirlike=$(repo dirlike); mkdir "$dirlike/HANDOFF.md"
 linked=$(repo linked); printf 'x\n' > "$root/elsewhere.md"; ln -s "$root/elsewhere.md" "$linked/HANDOFF.md"
 plain="$root/plain"; mkdir -p "$plain"; printf '# Handoff\n' > "$plain/HANDOFF.md"
 quote=$(repo 'q"uote'); printf '# Handoff\n' > "$quote/HANDOFF.md"
+# macOS file systems ignore case, so a committed Handoff.md also answers to HANDOFF.md.
+cased=$(repo cased); printf '# Handoff\n' > "$cased/Handoff.md"; git -C "$cased" add Handoff.md
 
 expect context "a new session sees the handoff"         "$(start startup "$with")"
 expect context "the context names the full path"        "$(start startup "$with")" "$with/HANDOFF.md"
@@ -45,6 +47,7 @@ expect silent  "compaction does not resume it"          "$(start compact "$with"
 expect silent  "no handoff file, no output"             "$(start startup "$without")"
 # A committed HANDOFF.md came with the repo, not from a session, so its text is not trusted.
 expect silent  "a tracked HANDOFF.md is ignored"        "$(start startup "$tracked")"
+expect silent  "a tracked Handoff.md in other case is ignored" "$(start startup "$cased")"
 expect silent  "a folder named HANDOFF.md is ignored"   "$(start startup "$dirlike")"
 expect silent  "a symlinked HANDOFF.md is ignored"      "$(start startup "$linked")"
 expect silent  "outside a git repo, no output"          "$(start startup "$plain")"

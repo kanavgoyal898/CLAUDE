@@ -6,6 +6,64 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 
 This repo is public on purpose, so others can read and copy the setup under the MIT license. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
 
+## What's in this repo
+
+Everything here is custom-made for this setup. Each kind has one job; [Rules, workflows, hooks, skills and agents](#rules-workflows-hooks-skills-and-agents) explains how they split the work.
+
+- **Hook:** a script that Claude Code runs on a tool or session event. It checks a rule mechanically, every time, and can block the action or add context. Hooks live in `hooks/` and are turned on in `~/.claude/settings.json`, or in an agent's frontmatter. Details: [Hooks](#hooks).
+- **Skill:** a step-by-step procedure that the main session loads when a task matches its description. Each skill is a folder in `skills/` with a `SKILL.md`, linked into `~/.claude/skills`. Details: [Rules, workflows, hooks, skills and agents](#rules-workflows-hooks-skills-and-agents).
+- **Agent:** a subagent with its own context, instructions and tool limits. The main session hands it a role-specific task, and it returns a report. Agents live in `agents/`, linked as `~/.claude/agents`. Details: [Subagents](#subagents).
+- **Template:** a starter file for a new repo. It is copied with `cp -n`, so it never overwrites a file, and then filled in. Templates live in `templates/`, laid out like a repo root. Details: [Templates](#templates).
+
+### Hook list
+
+| Hook | Event | What it does |
+| --- | --- | --- |
+| `guard-main.pl` | Before each Bash command | Blocks `git commit` on `main` or `master`, and pushes that would update them |
+| `no-emoji.pl` | Before each Bash command | Blocks commits and `gh pr` or `gh issue` text that contain emoji |
+| `no-secrets.pl` | Before each Bash command | Blocks secret files and token-shaped lines in commits and `gh` text |
+| `commit-message.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
+| `explore-only.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
+| `handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
+| `lib/BashCommand.pm`, `lib/ChangeScan.pm` | None (shared code) | Command parsing for the Bash hooks, and the scan of commits and `gh` text for the content hooks |
+
+### Skill list
+
+| Skill | What it does |
+| --- | --- |
+| `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `handoff.pl` makes the next session pick it up |
+
+Planned, one PR each, in `TASKS.md`: `bootstrap`, `scope` (replaces the `product-manager` agent), `pr`, `merge`, `release`, `upgrade`.
+
+### Agent list
+
+| Agent | What it does |
+| --- | --- |
+| `product-manager` | Turns a goal into scope, acceptance criteria and a ranked backlog; answers "What's next?" |
+| `software-architect` | Designs changes that span packages or alter an API, protocol or data model; writes decision records |
+| `frontend-engineer` | Builds and fixes UI, with accessibility and real-browser checks |
+| `backend-engineer` | Builds and fixes APIs, business logic, jobs, integrations, CLIs and MCP servers |
+| `database-engineer` | Designs schemas, migrations, indexes and queries |
+| `ai-ml-engineer` | Builds features on language models and ML, and proves them with evals |
+| `infrastructure-engineer` | Builds and fixes CI, GitHub Actions, containers, deploys and runbooks |
+| `research-scientist` | Answers open questions with sources and measured experiments |
+| `qa-engineer` | Writes failing tests for bugs, plans tests, and checks features end to end |
+| `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
+| `security-engineer` | Finds security flaws in a change or design. Cannot edit |
+
+### Template list
+
+| Template | What it is for |
+| --- | --- |
+| `AGENTS.md`, `CLAUDE.md` | Project instructions for agents, and the one-line `@AGENTS.md` import for Claude Code |
+| `CHANGELOG.md`, `TASKS.md`, `LOG.md` | Changelog, backlog and per-PR session log |
+| `SECURITY.md` | How to report a vulnerability privately |
+| `docs/decisions/0000-template.md`, `docs/logging.md` | Decision record and logging guide |
+| `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/*.yml` | PR body, bug, feature and documentation issue forms, and `config.yml`, which turns off blank issues |
+| `.github/workflows/ci.yml`, `.github/dependabot.yml` | CI that runs the full check, and weekly dependency update PRs |
+| `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` | Release PRs and `CHANGELOG.md` from conventional commits |
+| `.gitmessage`, `gitignore`, `.gitattributes`, `.env.example` | Commit template, ignore list (renamed to `.gitignore` on copy), line endings, and config keys with placeholders |
+
 ## What's in CLAUDE.md
 
 | Section | What it covers |

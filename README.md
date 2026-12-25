@@ -50,7 +50,7 @@ The four principles are adapted from [andrej-karpathy-skills](https://github.com
 
 ## License
 
-MIT. See [LICENSE](LICENSE), which also credits the adapted upstream work.
+MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream MIT terms, and their authors keep the copyright in them; see Credits.
 
 ## Checks
 

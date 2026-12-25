@@ -46,6 +46,6 @@ One entry for each PR a session opens, newest at the end.
 
 ## 2026-12-25: Secrets check hook (#18)
 
-- Done: added `hooks/no-secrets.pl`, which blocks files that usually hold secrets and lines that look like keys or tokens, in commits and `gh` text, with 24 tests in CI. Moved the scan of commits and `gh` text out of `no-emoji.pl` into `hooks/lib/ChangeScan.pm`; the 39 emoji tests pass before and after.
+- Done: added `hooks/no-secrets.pl`, which blocks files that usually hold secrets and lines that look like keys or tokens, in commits and `gh` text, with 35 tests in CI. Moved the scan of commits and `gh` text out of `no-emoji.pl` into `hooks/lib/ChangeScan.pm`; the 39 emoji tests pass before and after.
 - Learned: fake tokens in tests are built at run time, so the test file never holds a whole token for a scanner or GitHub push protection to flag. An empty new file has no `+++` line in a diff, so a file is reported at the end of its diff header.
-- Failed: nothing.
+- Failed: review found six gaps. Paths with non-ASCII folders were quoted in diff headers, so a `.env` there got through; `git add -f -A` ignored the force; names were case-sensitive; `prod.env.local` and `.envrc` were missed; and the block message told Claude to add the allow marker itself. The marker now counts only in test files. Each gap got a failing test first.

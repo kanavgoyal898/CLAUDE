@@ -21,8 +21,8 @@ my %COMMIT_LONG_VALUE = map { $_ => 1 } qw(--message --file --reuse-message --re
     --author --date --fixup --squash --trailer --cleanup --pathspec-from-file);
 
 # Plain diff output whatever the user's git config says: no color, no external or textconv
-# drivers, paths from the repo top with fixed prefixes.
-my @DIFF = ('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative',
+# drivers, paths from the repo top with fixed prefixes, and non-ASCII paths left unquoted.
+my @DIFF = ('-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative',
             '--src-prefix=a/', '--dst-prefix=b/', '-U0');
 
 sub scan {
@@ -148,7 +148,7 @@ sub scan_commit {
         scan_diff($s, \@where, $top, 'index', undef, '--cached');
         scan_diff($s, \@where, $top, 'worktree', 'index', '--', ($wide ? () : @named)) if $wide || @named;
     }
-    scan_untracked($s, $top, 0) if $s->{add_all};
+    scan_untracked($s, $top, $s->{add_force}) if $s->{add_all};
     scan_untracked($s, $top, $s->{add_force}, @{ $s->{add_paths} }) if @{ $s->{add_paths} };
 }
 

@@ -67,6 +67,30 @@ fresh l5;  printf 'k=%s\n' "$github" > "$repo/new.txt"
 fresh t1;  expect 2 "a token in the message is blocked"         "git commit --allow-empty -m \"use $anthropic\""
 fresh t2;  expect 2 "a token in a gh pr body is blocked"        "gh pr create --title x --body \"token $github\""
 
+# Review findings on #18.
+fresh r1;  mkdir "$repo/donn"$'\xc3\xa9'"es"; printf 'X=1\n' > "$repo/donn"$'\xc3\xa9'"es/.env"; git -C "$repo" add .
+           expect 2 "a .env under a non-ASCII folder is blocked" "git commit -m ok"
+fresh r2;  printf '.env\n' > "$repo/.gitignore"; git_q -C "$repo" add .gitignore; git_q -C "$repo" commit -q -m ignore
+           printf 'X=1\n' > "$repo/.env"
+           expect 2 "add -f -A of an ignored .env is blocked"   "git add -f -A && git commit -m ok"
+fresh r3;  stage Server.PEM 'cert'
+           expect 2 "an upper-case .PEM is blocked"             "git commit -m ok"
+fresh r4;  stage prod.env.local 'Y=1'
+           expect 2 "prod.env.local is blocked"                 "git commit -m ok"
+fresh r5;  stage a.py "k = '$aws'  # no-secrets: allow"
+           expect 2 "the marker outside a test file is ignored" "git commit -m ok"
+fresh r6;  expect 2 "the marker in a message is ignored"       "git commit --allow-empty -m \"$github no-secrets: allow\""
+fresh r7;  stage .envrc 'export DB_PASSWORD=x'
+           expect 2 "a direnv .envrc is blocked"                "git commit -m ok"
+fresh r8;  stage id_ed25519_work 'key'
+           expect 2 "a suffixed ssh key is blocked"             "git commit -m ok"
+fresh r9;  stage server.ppk 'key'
+           expect 2 "a PuTTY key is blocked"                    "git commit -m ok"
+fresh r10; stage id_ed25519_work.pub 'ssh-ed25519 AAAA'
+           expect 0 "a suffixed public key runs"                "git commit -m ok"
+fresh r11; stage env.py 'import os'
+           expect 0 "a file named env.py runs"                  "git commit -m ok"
+
 fresh c1;  stage a.md 'clean'
            expect 0 "a clean commit runs"                       "git commit -m \"feat: add a\""
 fresh c2;  stage .env.example 'API_KEY=replace-me'
@@ -75,8 +99,8 @@ fresh c3;  stage id_rsa.pub 'ssh-ed25519 AAAA'
            expect 0 "a public key runs"                         "git commit -m ok"
 fresh c4;  stage .env 'X=1'; git_q -C "$repo" commit -q -m old; git -C "$repo" rm -q .env
            expect 0 "deleting a tracked .env runs"              "git commit -m ok"
-fresh c5;  stage a.py "fake = '$aws'  # no-secrets: allow"
-           expect 0 "a line marked no-secrets: allow runs"      "git commit -m ok"
+fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # no-secrets: allow"
+           expect 0 "a marked line in a test file runs"      "git commit -m ok"
 fresh c6;  stage old.py "k = '$aws'  # no-secrets: allow"; git_q -C "$repo" commit -q -m old
            printf 'clean\n' >> "$repo/base.txt"; git -C "$repo" add base.txt
            expect 0 "an earlier commit does not block"          "git commit -m ok"

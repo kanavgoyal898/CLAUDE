@@ -6,7 +6,8 @@
 # stderr to Claude; exit 0 lets it run.
 #
 # It never prints what it found, only where and what kind, so the secret does not reach the
-# transcript. A line that holds "no-secrets: allow" is skipped, for fake keys in tests.
+# transcript. In a test file, a line that holds "no-secrets: allow" is skipped, for fake
+# keys. The marker works nowhere else, so it cannot wave through a message or a config file.
 use strict;
 use warnings;
 use FindBin;
@@ -31,10 +32,14 @@ my @TOKENS = (
     [ 'npm token'              => qr/\bnpm_[A-Za-z0-9]{36}\b/ ],
 );
 
-# File names that usually hold secrets. Examples and templates of them are fine.
-my $SECRET_FILE = qr/^(?:\.env(?:\..+)?|.+\.env|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx|jks|keystore)
-                     |\.netrc|\.pgpass|\.pypirc|credentials\.json)$/x;
-my $EXAMPLE_FILE = qr/\.(?:example|sample|template|dist)$/;
+# File names that usually hold secrets, in any letter case. Public keys, examples and
+# templates of them are fine.
+my $SECRET_FILE = qr/^(?:.*\.env(?:\..+)?|\.envrc|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.+)?
+                     |.+\.(?:pem|key|p12|pfx|ppk|jks|keystore)|\.netrc|\.pgpass|\.pypirc|credentials\.json)$/xi;
+my $EXAMPLE_FILE = qr/\.(?:pub|example|sample|template|dist)$/i;
+
+# Where the allow marker counts: test folders and test files.
+my $TEST_PATH = qr{(?:^|/)(?:tests?|spec|__tests__|fixtures|testdata)/|(?:^|/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$}i;
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
 ChangeScan::scan($command, $cwd, {
@@ -43,10 +48,13 @@ ChangeScan::scan($command, $cwd, {
         my $n = 0;
         for my $line (split /\n/, $text) {
             $n++;
-            check_line($what, $n, $line);
+            check_line($what, $n, $line, 0);
         }
     },
-    line => sub { check_line(@_) },
+    line => sub {
+        my ($file, $n, $line) = @_;
+        check_line($file, $n, $line, $file =~ $TEST_PATH);
+    },
     file => sub {
         my ($file) = @_;
         my $name = basename($file);
@@ -59,14 +67,14 @@ ChangeScan::scan($command, $cwd, {
 exit 0;
 
 sub check_line {
-    my ($where, $n, $line) = @_;
-    return if index($line, $ALLOW_MARKER) >= 0;
+    my ($where, $n, $line, $is_test) = @_;
+    return if $is_test && index($line, $ALLOW_MARKER) >= 0;
     for my $token (@TOKENS) {
         my ($kind, $re) = @$token;
         next unless $line =~ $re;
         block("$where line $n looks like it holds a $kind",
-              "Read it from an environment variable or secret storage instead. If it is a fake\n"
-            . "key for a test, add the comment \"$ALLOW_MARKER\" on that line.");
+              "Read it from an environment variable or secret storage instead. If you think it\n"
+            . "is a fake key, ask the user before you mark it or commit it.");
     }
 }
 

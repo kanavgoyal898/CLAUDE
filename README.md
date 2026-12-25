@@ -57,10 +57,10 @@ When it blocks, it names the file, the line and the code point.
 
 `hooks/no-secrets.pl` backs up the rules "never commit secrets" and "never embed API keys". It checks the same commit messages, added lines and `gh` text as `no-emoji.pl`, and blocks:
 
-- files that usually hold secrets: `.env` and `.env.*`, `id_rsa` and other SSH private keys, `*.pem`, `*.key`, `*.p12`, `.netrc`, `.pgpass`, `.pypirc` and `credentials.json`. Copies ending in `.example`, `.sample`, `.template` or `.dist` are allowed, and so is deleting a file. A file named in `git add -f` is checked even when it is git-ignored.
+- files that usually hold secrets, in any letter case: `.env`, `.env.*` and `*.env.*`, `.envrc`, `id_rsa` and other SSH private keys, `*.pem`, `*.key`, `*.p12`, `*.ppk`, `.netrc`, `.pgpass`, `.pypirc` and `credentials.json`. Public keys (`.pub`) and copies ending in `.example`, `.sample`, `.template` or `.dist` are allowed, and so is deleting a file. A file named in `git add -f` is checked even when it is git-ignored.
 - lines that look like a private key block or a token with a known prefix: AWS, GitHub, Anthropic, OpenAI, Slack, Google, Stripe live and npm
 
-It names the file, the line and the kind of secret, but never prints the secret. For a fake key in a test, add the comment `no-secrets: allow` on that line.
+It names the file, the line and the kind of secret, but never prints the secret. For a fake key in a test file, add the comment `no-secrets: allow` on that line. The marker counts only in test folders and test files, never in commit messages, `gh` text or other files, so Claude cannot use it to wave a real key through.
 
 All three hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
@@ -83,7 +83,7 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
 }
 ```
 
-The hooks read the command as text, so an alias or a script that runs git can get past them. For `main`, branch protection on GitHub is the backstop: it requires a PR and passing checks. For emoji, `scripts/check.sh` runs in CI on every PR. For secrets, GitHub secret scanning is the backstop. The hook only knows the token formats listed above, so a password or a key without a known prefix gets through.
+The hooks read the command as text, so an alias or a script that runs git can get past them. For `main`, branch protection on GitHub is the backstop: it requires a PR and passing checks. For emoji, `scripts/check.sh` runs in CI on every PR. For secrets, GitHub secret scanning is the backstop. The hook only knows the token formats listed above, so a password or a key without a known prefix gets through. `.npmrc` is not on the file list, because it is often committed without a token; an npm token inside it is still found.
 
 ## Templates
 

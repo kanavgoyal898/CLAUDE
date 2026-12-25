@@ -23,6 +23,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - README section "What's in this repo" that defines hooks, skills, agents and templates and lists each one (#28).
 - `bootstrap` skill: sets up a new repo, or adds missing standard files, from `templates/` without overwriting, then a private HTTPS remote, squash-only merges and branch protection after approval. `CLAUDE.md` now points to it for repo setup and templates (#29).
 - `scope` skill: turns a goal into agreed scope by asking the user, with runnable acceptance checks and a ranked PR split, and answers "What's next?". It replaces the `product-manager` agent, which is removed, so `agents/` holds 10 subagents (#30).
+- `pr` skill: opens a PR with `TASKS.md`, `LOG.md`, `CHANGELOG.md` and docs updated, a conventional title and a body from real results, then confirms the number and watches CI. `hooks/pr-log.pl` blocks `gh pr create` when a repo with a `LOG.md` gets no entry, with 27 tests run in CI (#31).
 
 ### Changed
 

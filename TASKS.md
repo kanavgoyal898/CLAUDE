@@ -21,7 +21,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Skills folder, skill check, `handoff` skill and SessionStart hook; owners in each workflow step; decision record on rules, workflows, hooks, skills and agents (#27)
 - [x] `bootstrap` skill: new repo from templates, private remote, CI, Dependabot, branch protection, squash-only merges and branch auto-delete (#29)
 - [x] `scope` skill, replacing the `product-manager` agent (#30)
-- [ ] `pr` skill and `pr-log.pl` hook that blocks `gh pr create` without a `LOG.md` change
+- [x] `pr` skill and `pr-log.pl` hook that blocks `gh pr create` without a `LOG.md` change (#31)
 - [ ] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge
 - [ ] `release` skill: SemVer, ask before tagging, install and run the published release
 - [ ] `upgrade` skill: one dependency per PR, changelog, pin, full check

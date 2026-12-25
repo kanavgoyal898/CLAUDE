@@ -25,6 +25,7 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | `commit-message.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
 | `explore-only.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
 | `handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
+| `pr-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
 | `lib/BashCommand.pm`, `lib/ChangeScan.pm` | None (shared code) | Command parsing for the Bash hooks, and the scan of commits and `gh` text for the content hooks |
 
 ### Skill list
@@ -33,9 +34,10 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
 | `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `handoff.pl` makes the next session pick it up |
+| `pr` | Opens a PR your way: checks the branch and the full check, updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` and the docs, writes the title and body from real results, then pushes, confirms the PR number and watches CI. `pr-log.pl` backs it up |
 | `scope` | Turns a goal into agreed scope by asking you: problem, in and out, runnable acceptance checks, and a ranked PR split with an owner each, added to `TASKS.md`. Answers "What's next?". Replaced the `product-manager` agent |
 
-Planned, one PR each, in `TASKS.md`: `pr`, `merge`, `release`, `upgrade`.
+Planned, one PR each, in `TASKS.md`: `merge`, `release`, `upgrade`.
 
 ### Agent list
 
@@ -175,6 +177,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
 | `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `handoff.pl` hook makes the next session pick it up |
+| `pr` | Opens one small PR whose docs already match the change. It checks the branch, runs the full check in the session, predicts the PR number, then updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` (unless release-please writes it) and any doc the change makes wrong. It writes a conventional title and a body from the repo's PR template, or Summary, Why, How it was tested and Known limits, with real results. Then it pushes, opens the PR, checks the number, watches CI and stops for your review. The `pr-log.pl` hook blocks a PR that skipped the `LOG.md` entry |
 | `scope` | Turns a goal into agreed scope by asking you, the step a subagent cannot do: the problem, what is in and left out, risks, acceptance checks written as `step -> verify: check`, and a ranked split into small PRs with an owner each. After you agree, it adds the PRs to `TASKS.md` on the first PR's branch. It also answers "What's next?" from `TASKS.md`, `LOG.md`, open PRs and issues. Status updates and specs for other people go to the bundled `doc-coauthoring` and `internal-comms` skills |
 
 `~/.claude/skills` is a real folder that holds other installed skills, so link each skill on its own rather than the whole folder. Run this with `REPO_DIR` set as in Install, then start a new session:
@@ -232,7 +235,9 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/handoff.pl` backs up the rule "the next session reads `HANDOFF.md`, finishes the work, then deletes it". It is a SessionStart hook: when a session starts, resumes or is cleared in a git repo whose root holds `HANDOFF.md`, it adds context that names the file and says to read it, finish the work and delete it. The `handoff` skill writes the file. The hook skips compaction, because that session goes on and may be the one that wrote the file. It also skips a `HANDOFF.md` that git tracks, in any letter case, a root entry not spelled exactly `HANDOFF.md` (macOS file systems fold case, so a committed `Handoff.md` or a Unicode look-alike would otherwise pass), a folder and a symlink: a committed handoff came with the repo, not from a session, so a cloned repo cannot use it to give Claude instructions. It never blocks a session; on bad input it prints nothing.
 
-The four Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
+`hooks/pr-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. It is a backstop: when it cannot tell the folder, the base or the branch, it lets the command run. The `pr` skill writes the entry.
+
+The five Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
@@ -246,7 +251,8 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
           { "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/no-emoji.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/no-secrets.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/commit-message.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/commit-message.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/pr-log.pl" }
         ]
       }
     ],
@@ -345,7 +351,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all six hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all seven hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
@@ -355,5 +361,6 @@ tests/no_secrets_test.sh
 tests/commit_message_test.sh
 tests/explore_only_test.sh
 tests/handoff_test.sh
+tests/pr_log_test.sh
 scripts/check.sh
 ```

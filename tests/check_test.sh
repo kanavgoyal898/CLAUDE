@@ -87,6 +87,20 @@ agent_body_keys()  { mkdir -p agents; printf -- '---\ndescription: x\n---\nname:
 agent_readme()     { mkdir -p agents; printf '# Agents\n' > agents/README.md; }
 # A closed frontmatter with none of the keys is reported as missing keys, not missing frontmatter.
 agent_other_keys() { mkdir -p agents; printf -- "---\ncolor: red\n---\nBody.\n" > agents/qa-engineer.md; }
+# Skill folders: skills/<name>/SKILL.md with frontmatter, a name equal to the folder name and a
+# description of at most 1024 characters, the limit Claude Code applies.
+skill()            { mkdir -p "skills/$3"; printf -- "---\nname: $1\ndescription: $2\n---\nBody.\n" > "skills/$3/SKILL.md"; }
+skill_ok()         { skill handoff "Writes HANDOFF.md." handoff; }
+skill_wrong_name() { skill hand "x" handoff; }
+skill_no_desc()    { mkdir -p skills/handoff; printf -- "---\nname: handoff\n---\nBody.\n" > skills/handoff/SKILL.md; }
+skill_long_desc()  { skill handoff "$(awk "BEGIN { while (n++ < 1025) printf \"x\" }")" handoff; }
+skill_max_desc()   { skill handoff "$(awk "BEGIN { while (n++ < 1024) printf \"x\" }")" handoff; }
+skill_no_front()   { mkdir -p skills/handoff; printf "name: handoff\ndescription: x\n" > skills/handoff/SKILL.md; }
+skill_unclosed()   { mkdir -p skills/handoff; printf -- "---\nname: handoff\ndescription: x\nBody.\n" > skills/handoff/SKILL.md; }
+skill_body_keys()  { mkdir -p skills/handoff; printf -- "---\ndescription: x\n---\nname: handoff\n" > skills/handoff/SKILL.md; }
+skill_missing()    { mkdir -p skills/handoff; printf "notes\n" > skills/handoff/notes.md; }
+skill_readme()     { mkdir -p skills; printf "# Skills\n" > skills/README.md; }
+skill_extra_file() { skill_ok; printf "ref\n" > skills/handoff/reference.md; }
 # Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
 # being a wildcard. A :* followed by more text is a plain wildcard.
 rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
@@ -129,6 +143,17 @@ expect 0 "agents/README.md is not an agent"     agent_readme
 expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
+expect 0 "valid skill passes"                   skill_ok
+expect 1 "skill name must match folder name"    skill_wrong_name "skills/handoff/SKILL.md: name 'hand' does not match the folder name"
+expect 1 "skill without description fails"     skill_no_desc    "skills/handoff/SKILL.md: missing description"
+expect 1 "skill description over 1024 fails"   skill_long_desc  "skills/handoff/SKILL.md: description has 1025 characters"
+expect 0 "skill description of 1024 passes"    skill_max_desc
+expect 1 "skill without frontmatter fails"     skill_no_front   "skills/handoff/SKILL.md: no frontmatter"
+expect 1 "skill with unclosed frontmatter fails" skill_unclosed "skills/handoff/SKILL.md: no frontmatter"
+expect 1 "skill keys in the body do not count" skill_body_keys  "name '' does not match"
+expect 1 "skill folder without SKILL.md fails"  skill_missing    "skills/handoff: no SKILL.md"
+expect 0 "skills/README.md is not a skill"     skill_readme
+expect 0 "other files in a skill folder pass"   skill_extra_file
 expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
 expect 0 "a :* inside a rule passes"            rule_wildcard
 expect 0 "a :* outside a quoted rule passes"    rule_in_table

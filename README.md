@@ -11,8 +11,8 @@ This repo is public on purpose, so others can read and copy the setup under the 
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, and hand role-specific work to the subagents in `agents/` |
-| Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/` |
+| Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams, each step with its owner |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
 | Testing | Test-first, unit / integration / system scope, deterministic tests |
@@ -99,6 +99,43 @@ ln -sfn "$REPO_DIR/agents" ~/.claude/agents
 
 To use one directly, name it: "use the qa-engineer agent to reproduce this bug". Claude also delegates on its own when a task matches an agent's description.
 
+## Rules, workflows, hooks, skills and agents
+
+This repo shapes Claude Code in five ways. Each piece of guidance or work goes to exactly one of them:
+
+| Kind | Use it for | Why this kind |
+| --- | --- | --- |
+| Rule, in `CLAUDE.md` (and a repo's `AGENTS.md`) | What must be true, one line each: principles, limits, formats, what to ask first | Loads into every session, so it stays short. It says what, not how |
+| Workflow, in the Workflows section of `CLAUDE.md` | The order of steps for one kind of task, such as a new feature, a bug fix or a review | Names the owner of each step, so each step has one owner and one copy |
+| Hook, in `hooks/`, or permission rule, in `settings.json` | A rule a script or a command pattern can check from the event alone: the command text, the files, the repo state. No judgment, and it must hold every time | It runs on every matching event, whether or not Claude remembers the rule. It can block a tool call or add context |
+| Skill, in `skills/` | A procedure the main session runs, because it must ask the user, commit, push, open or merge a PR, or tag | Subagents cannot ask the user and never commit or push. A skill's full text loads only when it is used |
+| Agent, in `agents/` | Work done in isolation that returns a report: building, testing, reviewing, researching | Its own context, independent judgment and tool limits, such as reviewers that cannot edit |
+
+If it must always be true, it is a rule; if it is an order of steps across owners, it is a workflow. If a script can check it, it is a hook, or a permission rule when matching the command text is enough. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. An agent never runs these skills: the agents' rule to use only Anthropic's skills makes them skip the ones here, and each skill tells a subagent to stop and report. See [decision 0001](docs/decisions/0001-rules-workflows-hooks-skills-and-agents.md).
+
+| Skill | Does |
+| --- | --- |
+| `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `handoff.pl` hook makes the next session pick it up |
+
+`~/.claude/skills` is a real folder that holds other installed skills, so link each skill on its own rather than the whole folder. Run this with `REPO_DIR` set as in Install, then start a new session:
+
+```sh
+mkdir -p ~/.claude/skills
+for dir in "$REPO_DIR"/skills/*/; do
+  name=$(basename "$dir")
+  # Back up a real folder of the same name outside ~/.claude/skills, where Claude Code would
+  # still load it as a second skill with that name. An existing symlink is just replaced.
+  if [ -e ~/.claude/skills/"$name" ] && [ ! -L ~/.claude/skills/"$name" ]; then
+    mkdir -p ~/.claude/skills.bak
+    mv ~/.claude/skills/"$name" ~/.claude/skills.bak/"$name".$(date +%Y%m%d%H%M%S)
+  fi
+  ln -sfn "${dir%/}" ~/.claude/skills/"$name"
+done
+ls -l ~/.claude/skills/ | grep "$REPO_DIR"
+```
+
+Rerun it after a new skill is added. To remove one, delete its link in `~/.claude/skills`.
+
 ## Hooks
 
 `hooks/guard-main.pl` is a Claude Code hook that backs up the rule "never commit to `main` directly". Before each Bash command Claude runs, it blocks:
@@ -133,6 +170,8 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/explore-only.pl` backs up the subagent rule "start only the Explore agent". It is not in `settings.json`: each file in `agents/` names it in a `hooks` block in its frontmatter, so it checks only the Agent calls those subagents make, and the main session can still start any agent. It blocks every agent type except the built-in `Explore`, a call with no type (that starts `general-purpose`), and input it cannot read. The frontmatter finds it at `$HOME/.claude/agents/../hooks/explore-only.pl`, which works when `~/.claude/agents` is the symlink from Subagents. Its matcher, `Agent|Task`, covers the older name of the tool too. Claude Code lets a call run when a hook command fails with any exit code but 2, so the command checks that the script exists first. If it is missing, for example because the agents were copied rather than linked, every agent call is blocked with a message that says to restore the symlink. `scripts/check.sh` fails if an agent file does not wire it in.
 
+`hooks/handoff.pl` backs up the rule "the next session reads `HANDOFF.md`, finishes the work, then deletes it". It is a SessionStart hook: when a session starts, resumes or is cleared in a git repo whose root holds `HANDOFF.md`, it adds context that names the file and says to read it, finish the work and delete it. The `handoff` skill writes the file. The hook skips compaction, because that session goes on and may be the one that wrote the file. It also skips a `HANDOFF.md` that git tracks, in any letter case, a root entry not spelled exactly `HANDOFF.md` (macOS file systems fold case, so a committed `Handoff.md` or a Unicode look-alike would otherwise pass), a folder and a symlink: a committed handoff came with the repo, not from a session, so a cloned repo cannot use it to give Claude instructions. It never blocks a session; on bad input it prints nothing.
+
 The four Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
@@ -148,6 +187,13 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
           { "type": "command", "command": "/path/to/CLAUDE/hooks/no-emoji.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/no-secrets.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/commit-message.pl" }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/handoff.pl" }
         ]
       }
     ]
@@ -239,7 +285,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the tests for all five hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for all six hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, and the `explore-only.pl` hook, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
@@ -248,5 +294,6 @@ tests/no_emoji_test.sh
 tests/no_secrets_test.sh
 tests/commit_message_test.sh
 tests/explore_only_test.sh
+tests/handoff_test.sh
 scripts/check.sh
 ```

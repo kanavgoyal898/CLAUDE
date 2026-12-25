@@ -136,6 +136,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
   - `CHANGELOG.md`: where the release tool writes it (release-please), don't edit it by hand. Otherwise, add to its Unreleased section in each PR that changes behavior.
   - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
   - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR. The `require-log.pl` hook blocks a PR without one.
+  - `LESSONS.md`: lessons, patterns and anti-patterns with evidence, added by the `retro` skill only after I accept them.
   - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
 - Start each new repo file from my templates with the `bootstrap` skill. Copy only the files needed, never over an existing one, and fill in the project facts.
 - Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.

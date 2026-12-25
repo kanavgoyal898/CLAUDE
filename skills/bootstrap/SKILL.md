@@ -1,6 +1,6 @@
 ---
 name: bootstrap
-description: Set up a new project, or add missing standard files to an existing one, from the user's templates - AGENTS.md, CLAUDE.md, README, TASKS.md, LOG.md, CHANGELOG.md, SECURITY.md, .gitignore, .env.example, CI, Dependabot, PR and issue templates - then git, a private GitHub remote over HTTPS, branch protection and squash-only merges. Use whenever the user starts a new repo or project, runs "git init", asks for a GitHub repo, or a repo lacks a README, CI, AGENTS.md or the doc files, even if they do not say "bootstrap" or "template".
+description: Set up a new project, or add missing standard files to an existing one, from the user's templates - AGENTS.md, CLAUDE.md, README, TASKS.md, LOG.md, LESSONS.md, CHANGELOG.md, SECURITY.md, .gitignore, .env.example, CI, Dependabot, PR and issue templates - then git, a private GitHub remote over HTTPS, branch protection and squash-only merges. Use whenever the user starts a new repo or project, runs "git init", asks for a GitHub repo, or a repo lacks a README, CI, AGENTS.md or the doc files, even if they do not say "bootstrap" or "template".
 ---
 
 # Bootstrap
@@ -71,7 +71,7 @@ Replace every `<placeholder>` and HTML comment prompt with project facts from st
 - `README.md`: if there is none, write one a non-expert can follow: what it is, install, run,
   example output.
 
-Keep the format guides in `.gitmessage`, `LOG.md`, `TASKS.md` and
+Keep the format guides in `.gitmessage`, `LOG.md`, `TASKS.md`, `LESSONS.md` and
 `docs/decisions/0000-template.md` as they are.
 
 Verify: `grep -rnE '<[a-z][^>]*>|<!--' AGENTS.md SECURITY.md .github/workflows/ci.yml` finds no placeholder or prompt left,

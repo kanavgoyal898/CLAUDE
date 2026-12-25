@@ -4,7 +4,7 @@
 
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
-This repo is public on purpose, so others can read and copy the setup under the MIT license. It is a set of configuration files, not an application, so it keeps no `TASKS.md`, `LOG.md`, `CHANGELOG.md` or decision records of its own; `templates/` still has them for your projects, and the `require-log.pl` hook skips a repo without a `LOG.md`. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
+This repo is public on purpose, so others can read and copy the setup under the MIT license. It is a set of configuration files, not an application, so it keeps no `TASKS.md`, `LOG.md`, `CHANGELOG.md`, `LESSONS.md` or decision records of its own; `templates/` still has them for your projects, and the `require-log.pl` hook skips a repo without a `LOG.md`. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
 
 ## What's in this repo
 
@@ -87,6 +87,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | Project instructions for agents, and the one-line `@AGENTS.md` import for Claude Code |
 | `CHANGELOG.md`, `TASKS.md`, `LOG.md` | Changelog, backlog and per-PR session log |
+| `LESSONS.md` | Lessons, patterns and anti-patterns the `retro` skill records, each with evidence and a status |
 | `SECURITY.md` | How to report a vulnerability privately |
 | `docs/decisions/0000-template.md`, `docs/logging.md` | Decision record and logging guide |
 | `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/*.yml` | PR body, bug, feature and documentation issue forms, and `config.yml`, which turns off blank issues |
@@ -387,6 +388,7 @@ The rules match the command as text, and the text must start with the words befo
 | `CHANGELOG.md` | Keep a Changelog layout with an Unreleased section. Delete it if release-please writes the changelog |
 | `TASKS.md` | Committed backlog of `[ ]` and `[x]` items |
 | `LOG.md` | One dated entry per PR: done, learned, failed |
+| `LESSONS.md` | Lessons, Patterns and Anti-patterns sections; each entry has context, observation, evidence, conclusion, where it applies, and a status: verified, hypothesis or preference. The `retro` skill adds entries the user accepts |
 | `SECURITY.md` | How to report a vulnerability privately. Needs private vulnerability reporting turned on in the repo's settings |
 | `docs/decisions/0000-template.md` | Decision record: context, options, decision, consequences |
 | `docs/logging.md` | Logging guide: format, levels, where logs go, what never to log |
@@ -416,7 +418,7 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 The hook tests use commands Claude Code actually runs, such as chained `cd` and `git commit`, heredoc messages and `gh` bodies, plus each real bypass a review found. They do not try to cover every Bash construct: the hooks read Bash as text, so a command built to fool them can get past, and branch protection, CI and secret scanning stay the backstops.
 
-CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters, and whose body says in one line who may run it. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters, and whose body says in one line who may run it. It also fails if `templates/LESSONS.md` is missing or lacks the Lessons, Patterns and Anti-patterns sections in that order, or if this repo has a `LESSONS.md` of its own. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 for t in tests/*_test.sh; do "$t" || break; done

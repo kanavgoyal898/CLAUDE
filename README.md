@@ -59,7 +59,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 Rules that all of them share:
 
 - Each agent picks its own skills from the ones its Skill tool lists, and loads more as the work changes. The agent files name no skills, because the set of skills keeps changing.
-- Agents use only Anthropic's skills: those bundled with Claude Code and those from Anthropic's own skill collections and plugins. They skip a skill from any other publisher, or one whose source they cannot tell.
+- Agents use only Anthropic's skills. The Skill tool does not show who published a skill, so they trust the skills bundled with Claude Code, those in `~/.claude/skills` and those from installed plugins, and skip the working repo's own `.claude/skills` and any skill whose text names another publisher. Install only Anthropic's skills and plugins to keep this true. An agent that loads no skill says why in its report.
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
 - An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/explore-only.pl` to enforce this (see Hooks).

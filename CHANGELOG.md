@@ -28,4 +28,5 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Fixed
 
+- Agents trusted no skill whose publisher they could not see, so the frontend engineer loaded `webapp-testing` but would not run its scripts. They now trust the installed skills, skip the working repo's own skills, and say why when they load none.
 - The ask rule for delete pushes (`git push origin :branch`) never matched: it ended in `:*`, which Claude Code reads as its old prefix syntax. It is now `git push* :**`, and `scripts/check.sh` fails on any README rule that mixes `*` with a trailing `:*`. (#22)

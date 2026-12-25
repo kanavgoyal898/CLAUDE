@@ -74,3 +74,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: changed the ask rule `Bash(git push* :*)` to `Bash(git push* :**)` in the README, and added a check to `scripts/check.sh` that fails on any README rule that mixes `*` with a trailing `:*`, with 4 new tests.
 - Learned: Claude Code reads a rule ending in `:*` as the old prefix syntax, so the `*` before it is plain text. In throwaway headless sessions with a local bare remote, `git push origin :feat` ran and deleted the branch under the old rule, and asked under the new one; `git push origin HEAD:feat2` ran under both. The new rule makes Claude Code print a startup note that its `:` is literal, which is the intent. A plain prefix rule such as `Bash(npm run:*)` is still valid, so the check skips it.
 - Failed: the first check flagged every rule ending in `:*`, including valid prefix rules; a test for `Bash(npm run:*)` caught it.
+
+## 2026-12-25: Agent skill rules
+
+- Done: changed the shared skills rules in all 11 agents. They trust the skills bundled with Claude Code, those in `~/.claude/skills` and those from installed plugins, skip the working repo's own `.claude/skills` and any skill that names another publisher, follow a loaded skill fully, and say why when they load none.
+- Learned: rerun once each on the fixture, the code reviewer now loads `code-review`, and the frontend engineer loads `webapp-testing` and follows it: it installed Playwright, and stopped only at the Chromium download, which needs an approval that a headless run cannot give.
+- Failed: nothing.

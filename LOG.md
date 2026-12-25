@@ -175,3 +175,10 @@ One entry for each PR a session opens, newest at the end.
 - Tested: 14 new cases in `tests/no_emoji_test.sh` and 2 in `tests/no_secrets_test.sh`. The 13 block cases failed before the change (exit 0, want 2) and pass after; plain `gh api` fields, plain release notes and `gh release list` still run. All 8 test files and `scripts/check.sh` pass.
 - Learned: `gh api` reuses `-F` for a typed field, so only a value of the form `key=@file` names a file; reading every `-F` value as a path, as for `gh pr`, would miss `-F body=@file`.
 - Failed: `/code-review` and `/security-review` found that an attached `-F`, as in `gh release create v1 -Fnotes.md`, `-F=notes.md` and `gh api -F=body=@file`, was not read, and the same was true for `gh pr` on `main`. All four forms are read now. The security review found no miss against `main` and listed forms that also publish text or files but are not scanned on `main` either: stdin redirects (`--input - < f.json`), `$(cat f)` bodies, and `gh release upload` or `gh gist create` files. They are in `TASKS.md`.
+
+## 2026-12-26: list test: in CLAUDE.md (#39)
+
+- Done: merged #38 by following the `merge` skill. Fixed finding 4, the last one from the whole-repo review: the commit rule in `CLAUDE.md` listed `feat:`, `fix:`, `docs:`, `refactor:`, `ci:` and `chore:`, while `hooks/commit-message.pl` and `templates/.gitmessage` also allow `test:`. `CLAUDE.md` now lists `test:` in the template's order. `~/.claude/CLAUDE.md` links to this file, so the rule applies in every session.
+- Tested: `scripts/check.sh` passes, so `CLAUDE.md` is still under its 200-line limit. All 8 test files pass. No new test: nothing checks that the two lists match.
+- Learned: the four findings took four PRs (#36 to #39). The two parser fixes took most of the review rounds, and both ended with a rule that fails closed.
+- Failed: nothing.

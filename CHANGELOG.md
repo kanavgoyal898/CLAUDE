@@ -31,6 +31,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Changed
 
+- `CLAUDE.md` lists `test:` among the commit types, matching `hooks/commit-message.pl` and `templates/.gitmessage`. (#39)
 - Capabilities rule no longer names example skills and agents (#6).
 - PR template and issue forms are more detailed, following common GitHub layouts (#13).
 - CLAUDE.md tells Claude to start new repo files from `templates/` (#14).

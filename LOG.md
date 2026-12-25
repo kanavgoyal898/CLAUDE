@@ -31,3 +31,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `hooks/guard-main.pl`, a PreToolUse hook that blocks `git commit` on main or master and `git push` to them, with 51 tests in CI. Turned on branch protection for `main`: a PR and both `check` jobs are required, admins included, with 0 approvals, linear history, and no force pushes or deletion. Corrected the #14 log entry about the symlink.
 - Learned: the first version split the command before parsing quotes, so commit messages with newlines, heredocs or `;` slipped past it; review found this and eight more gaps. The hook now splits only outside quotes, skips heredoc bodies, looks past wrappers such as `(`, `exec` and `env`, and blocks when it cannot tell which repo a commit runs in. Exit code 2 blocks the call and shows stderr to Claude.
 - Failed: nothing.
+
+## 2026-12-25: Documentation issue form (#16)
+
+- Done: added `documentation.yml` with pre-submit checks, location, a kind-of-problem dropdown, what is wrong, a suggested fix and context. It uses the `documentation` label, which already exists.
+- Learned: nothing new.
+- Failed: nothing.

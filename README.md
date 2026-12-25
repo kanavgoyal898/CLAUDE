@@ -73,6 +73,7 @@ The hook reads the command as text, so an alias or a script that runs git can ge
 | `.github/pull_request_template.md` | PR body: Summary, Related issues, Why, Type of change, How it was tested, Screenshots, Breaking changes, Known limits, and a checklist |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Bug form: pre-submit checks, summary, steps, expected and actual behavior, impact, frequency, version, OS, environment, logs, screenshots |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Feature form: pre-submit checks, problem, proposal, alternatives, acceptance criteria, importance, out of scope |
+| `.github/ISSUE_TEMPLATE/documentation.yml` | Docs form: pre-submit checks, where, kind of problem, what is wrong, suggested fix |
 | `.github/ISSUE_TEMPLATE/config.yml` | Turns off blank issues, so every issue starts from a form |
 | `AGENTS.md` | Project instructions for agents: setup, commands, layout, conventions, gotchas |
 | `CLAUDE.md` | One line, `@AGENTS.md`, so Claude Code reads `AGENTS.md` |

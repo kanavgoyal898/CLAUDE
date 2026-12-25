@@ -2,8 +2,8 @@
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
 # every subagent file in agents/ has a role name, a description, the limit-agents hook, a purpose
 # paragraph and the required sections in order, every
-# skill folder in skills/ has a one-word name and a SKILL.md with a matching name and a
-# description, every hook in hooks/ has a verb-object name and a test file,
+# skill folder in skills/ has a one-word name and a SKILL.md with a matching name, a
+# description and one line that says whether agents may run it, every hook in hooks/ has a verb-object name and a test file,
 # and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -122,6 +122,10 @@ done < <(git ls-files -z -- 'agents/*.md')
 # Skill folders in skills/: Claude Code loads skills/<name>/SKILL.md, finds it by its name and
 # decides when to use it from its description, which it cuts at 1024 characters.
 SKILL_DESC_LIMIT=1024
+# Steps only the main session takes: git that changes history, branches or a remote, gh, and
+# asking the user. A line that forbids the step, such as "Never git push", does not count.
+PROCEDURE_STEP='\bgit (commit|push|tag|merge|rebase|reset|checkout|switch|branch|cherry-pick|revert|stash)\b|\bgh [a-z]|\bask (the user|me|you)\b|confirm with the user|AskUserQuestion'
+FORBIDS="\b(never|do not|don't|must not)\b"
 while IFS= read -r dir; do
   file="$dir/SKILL.md"
   if ! printf '%s\n' "$(basename "$dir")" | grep -Eq "$SKILL_NAME"; then
@@ -152,6 +156,23 @@ while IFS= read -r dir; do
     echo "$file: missing description; Claude uses it to decide when to load the skill"; status=1
   elif [ "$length" -gt "$SKILL_DESC_LIMIT" ]; then
     echo "$file: description has $length characters; keep it to $SKILL_DESC_LIMIT"; status=1
+  fi
+  # Each skill says who may run it, in exactly one line. A procedure skill asks the user,
+  # commits, pushes or runs gh, which subagents never do. A method skill has none of those
+  # steps, so agents may load it too.
+  body=$(awk 'n >= 2; /^---$/ && n < 2 { n++ }' "$file")
+  procedure=$(printf '%s\n' "$body" | grep -c '^Main session only\.' || true)
+  method=$(printf '%s\n' "$body" | grep -c '^Agents may use this skill\.' || true)
+  if [ $((procedure + method)) -ne 1 ]; then
+    echo "$file: say who may run it, in one line: 'Main session only.' or 'Agents may use this skill.'"; status=1
+  elif [ "$method" -eq 1 ]; then
+    # Every file in a method skill's folder, since SKILL.md may send the agent to another one.
+    while IFS= read -r part; do
+      text=$(if [ "$part" = "$file" ]; then printf '%s\n' "$body"; else cat "$part"; fi)
+      if printf '%s\n' "$text" | grep -Eiv "$FORBIDS" | grep -Eiq "$PROCEDURE_STEP"; then
+        echo "$part: a method skill has a git, gh or ask-the-user step; mark it 'Main session only.' or move the step out"; status=1
+      fi
+    done < <(git ls-files -- "$dir/")
   fi
 done < <(git ls-files -- 'skills/*/*' | awk -F/ '{ print $1 "/" $2 }' | sort -u)
 

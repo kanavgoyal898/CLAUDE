@@ -30,7 +30,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Bash parser: a here-string or an arithmetic shift no longer hides later lines from the hooks (#36)
 - [x] Bash parser: a `cd` inside `( ... )` must not change the folder for later commands (#37)
 - [x] Content hooks: scan `gh api` body fields and `gh release` notes, which the merge skill's fallback uses (#38)
-- [ ] `CLAUDE.md`: list `test:`, which the commit hook and `.gitmessage` allow
+- [x] `CLAUDE.md`: list `test:`, which the commit hook and `.gitmessage` allow (#39)
 - [ ] Bash parser: a `cd` inside a pipeline part or a `&` job carries over to later commands, as `( )` did before #37
 - [ ] Content hooks: a `--body-file` or `-F` path from `$( )`, such as `F=$(mktemp)`, is skipped without a check. Open: block it, which also blocks that common pattern, or read the file some other way
 - [ ] Content hooks: scan files that `gh release create` assets, `gh release upload` and `gh gist create` publish, with the secret-file check. Open: is this in scope for the hooks

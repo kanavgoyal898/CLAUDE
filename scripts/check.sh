@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
-# every subagent file in agents/ has a name, a description and the Explore-only hook,
+# every subagent file in agents/ has a name, a description and the Explore-only hook, every
+# skill folder in skills/ has a SKILL.md with a matching name and a description,
 # and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -83,6 +84,39 @@ while IFS= read -r -d '' file; do
     echo "$file: no explore-only.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
   fi
 done < <(git ls-files -z -- 'agents/*.md')
+
+# Skill folders in skills/: Claude Code loads skills/<name>/SKILL.md, finds it by its name and
+# decides when to use it from its description, which it cuts at 1024 characters.
+SKILL_DESC_LIMIT=1024
+while IFS= read -r dir; do
+  file="$dir/SKILL.md"
+  if ! git ls-files --error-unmatch -- "$file" > /dev/null 2>&1; then
+    echo "$dir: no SKILL.md; each skill folder needs one"; status=1; continue
+  fi
+  front=$(awk '
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { closed = 1; exit }
+    /^name:/        { sub(/^name:[ \t]*/, "");        name = $0 }
+    /^description:/ { sub(/^description:[ \t]*/, ""); desc = $0 }
+    END { if (closed) printf "closed\n%s\n%s\n", name, desc }
+  ' "$file")
+  if [ -z "$front" ]; then
+    echo "$file: no frontmatter; start the file with --- lines around name and description"
+    status=1; continue
+  fi
+  name=$(printf '%s\n' "$front" | sed -n 2p)
+  desc=$(printf '%s\n' "$front" | sed -n 3p)
+  if [ "$name" != "$(basename "$dir")" ]; then
+    echo "$file: name '$name' does not match the folder name"; status=1
+  fi
+  # Count characters, not bytes, so a description with non-ASCII text is measured fairly.
+  length=$(printf '%s' "$desc" | perl -CI -e 'local $/; my $s = <STDIN> // ""; print length $s')
+  if [ "$length" -eq 0 ]; then
+    echo "$file: missing description; Claude uses it to decide when to load the skill"; status=1
+  elif [ "$length" -gt "$SKILL_DESC_LIMIT" ]; then
+    echo "$file: description has $length characters; keep it to $SKILL_DESC_LIMIT"; status=1
+  fi
+done < <(git ls-files -- 'skills/*/*' | awk -F/ '{ print $1 "/" $2 }' | sort -u)
 
 # Claude Code reads a permission rule that ends in :* as the old prefix syntax. If the rule has
 # another * before that, the * stops being a wildcard and the rule matches almost nothing.

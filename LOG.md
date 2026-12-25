@@ -7,3 +7,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added doc templates to `templates/`, and this repo's own `CHANGELOG.md`, `TASKS.md`, `LOG.md` and `SECURITY.md`. Earlier PRs in this session: #5-#10.
 - Learned: `/code-review` found real problems in most PRs, mostly rules that contradicted other rules or did not cover every case. GitHub detects a license only when LICENSE is the plain template text.
 - Failed: `gh pr view` errors on this repo (Projects classic deprecation), so PR bodies are read and edited through `gh api`.
+
+## 2026-12-25: Git, CI and config templates (#12)
+
+- Done: added `.gitmessage`, `.gitignore`, `.gitattributes`, `.env.example`, `dependabot.yml`, and CI and release-please workflows to `templates/`. This repo got its own `dependabot.yml` and `.gitignore`.
+- Learned: release-please-action is at v5.0.4, but its README still shows v4. With no inputs, it reads `release-please-config.json` and `.release-please-manifest.json`. A full `cp -Rn templates/.` into a fresh repo tracks all 21 files and ignores `.env` and `HANDOFF.md`. A `.gitignore` inside `templates/` is live for this repo, so it is stored as `gitignore`. Dependabot needs `/templates` listed to update the template workflows.
+- Failed: nothing.

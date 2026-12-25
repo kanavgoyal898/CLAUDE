@@ -1,0 +1,13 @@
+
+# <type>: <summary in the imperative, under 72 characters>
+#
+# Types: feat, fix, docs, refactor, test, ci, chore.
+# Add "!" after the type for a breaking change, for example "feat!: drop v1 API".
+#
+# Body: why the change is needed, not what it does. Wrap at 72 characters.
+#
+# Footer: "Closes #12" to close an issue.
+# "BREAKING CHANGE: <what breaks and how to migrate>" for a breaking change.
+#
+# Use this file with: git config commit.template .gitmessage
+# Lines that start with "#" are left out of the commit.

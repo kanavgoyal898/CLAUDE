@@ -1,0 +1,5 @@
+# Session handoff notes, which are never committed.
+HANDOFF.md
+
+.DS_Store
+.claude/settings.local.json

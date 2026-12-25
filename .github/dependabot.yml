@@ -1,0 +1,8 @@
+# Weekly update PRs for pinned GitHub Actions: this repo's own workflows in
+# .github/workflows, and the template workflows in templates/.github/workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/templates"]
+    schedule:
+      interval: weekly

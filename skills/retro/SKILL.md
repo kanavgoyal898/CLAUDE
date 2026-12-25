@@ -15,14 +15,21 @@ a skill, an agent or a hook without it, and each accepted change is its own PR.
 ## 1. Set the scope
 
 Name the work under review: a milestone, a release, an incident, or the PRs merged between two
-dates or tags. List the PR numbers (`gh pr list --state merged --search "merged:>=<date>"
---json number,title`) and the incidents or postmortems in that range.
+dates or tags. Turn a tag into its date with `git log -1 --format=%cs <tag>`. List the PR numbers
+with both ends of the range:
+
+```sh
+gh pr list --state merged --search "merged:<from>..<to>" --limit 1000 --json number,title,mergedAt
+```
+
+Add the incidents and postmortems in that range.
 
 ## 2. Gather the evidence
 
-- For each PR: its body, reviews, comments and inline review comments
-  (`gh api repos/{owner}/{repo}/pulls/<n>/comments`), the CI runs that failed before it went
-  green, and how many review rounds it took.
+- For each PR: its body, reviews and comments (`gh pr view <n> --json body,reviews,comments`),
+  every inline review comment (`gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments`), the
+  CI runs that failed before it went green (`gh run list --branch <head> --status failure`), and
+  how many review rounds it took.
 - Hook blocks and their messages from the session, the `LOG.md` entries for the range with their
   "Failed" lines, the postmortems, and the corrections the user had to make.
 - Numbers where they exist: PRs merged, review findings per PR, CI failures, time from open to
@@ -32,7 +39,9 @@ dates or tags. List the PR numbers (`gh pr list --state merged --search "merged:
 
 Hand the evidence to the `software-intern` agent, with the paths and PR numbers, and ask it for
 proposals: each with context, observation, evidence, conclusion, where it applies, a status
-(verified, hypothesis or preference), and the exact text of the change. For a question about a
+(verified, hypothesis or preference), and the exact text of the change. Tell it to finish every
+proposal and mark the ones that would loosen a safety rule, a hook or an "Ask me first" item,
+rather than stop at the first one, since step 4 asks the user about those apart. For a question about a
 hook or a check, also ask `maintenance-engineer` whether the check exists and works.
 
 Check each proposal yourself against the evidence. Drop one whose evidence does not hold up.
@@ -51,10 +60,22 @@ rule, a hook or an "Ask me first" item gets its own question, with the risk spel
 
 ## 5. Record and change
 
-- Add each accepted lesson to `LESSONS.md` at the repo root, at the end of its section (Lessons,
-  Patterns or Anti-patterns), with its context, observation, evidence, conclusion, where it
-  applies and status. When the repo has no `LESSONS.md`, create it from the template in
-  `templates/` if one exists, after the user agrees.
+- Add each accepted lesson to `LESSONS.md` at the repo root, on a feature branch, and open it as
+  its own PR with the `pr` skill. Put each entry at the end of its section and keep the file's
+  layout. When the repo has no `LESSONS.md`, create it after the user agrees, from the template in
+  `templates/` if one exists, otherwise with this layout:
+
+  ```markdown
+  # Lessons
+
+  ## Lessons
+  ## Patterns
+  ## Anti-patterns
+  ```
+
+  Each entry is a `###` heading with its title and the date, then these lines: Context,
+  Observation, Evidence (PR numbers, commits, `file:line`), Conclusion, Applies to, and Status
+  (verified, hypothesis or preference).
 - Make each accepted change to a rule, skill, agent or hook as its own small PR with the `pr`
   skill, linking the evidence. Never batch rule changes into one PR or slip one into another
   change.

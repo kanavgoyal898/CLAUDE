@@ -28,8 +28,8 @@ workflow, or a run on an older commit, says nothing about HEAD. If HEAD has no r
 
 Find two things. **How versions are made:** release-please when `release-please-config.json` or
 a release-please workflow exists, otherwise plain git tags with a GitHub release. **Where it is
-published**, any of: npm when `package.json` lacks `"private": true`; PyPI when the README, CI or
-`pyproject.toml` says so; a Homebrew tap the README or CI names; otherwise only the GitHub
+published**, any of: npm or PyPI when the README, CI, `publishConfig` or `pyproject.toml` says so,
+not just because a `package.json` exists (many hold only tooling); a Homebrew tap the README or CI names; otherwise only the GitHub
 release. Check whether a CI workflow already publishes on a tag or release
 (`grep -l 'npm publish\|twine\|pypa/gh-action-pypi-publish\|uv publish' .github/workflows/*`):
 then CI publishes and you only wait for it. Read the current version from the version file
@@ -44,8 +44,9 @@ List the commits since the last tag: `git log --format='%s%n%b' <last-tag>..HEAD
 - Otherwise any `fix`: patch.
 - Only `docs`, `chore`, `ci`, `test` or `refactor`: say there is nothing to release, unless the
   user still wants a patch.
-- No tag yet: bump from the version file, and from the newest published version if it is higher
-  (`npm view <name> version`, `pip index versions <name>`). Propose `0.1.0` only when nothing was
+- No tag yet: bump from the version file. If step 1 found a registry, also check the newest version
+  there (`npm view <name> version repository.url`, `pip index versions <name>`) and use it if it
+  is higher, but only when that package's repository is this repo: the name may be someone else's. Propose `0.1.0` only when nothing was
   ever published, or `1.0.0` if the user says the API is stable.
 
 Show the user the current version, the proposed one, the reason (the commits that decide it),
@@ -59,6 +60,9 @@ why it differs and let the user decide (a `Release-As: x.y.z` commit footer over
 Release PRs opened with the default token start no CI. If `gh pr checks` reports none, offer to
 push an empty commit to the release branch
 (`git commit --allow-empty -m "chore: run CI for the release"` on it), which does start CI.
+release-please rewrites that branch on each run, so a merge to the default branch meanwhile drops
+the commit: check `gh pr checks` again right before merging. A PAT or GitHub App token for
+release-please avoids this; suggest it to the user.
 Merge it with the `merge` skill. The release-please run on the merge commit then creates the tag
 and the GitHub release: wait for it (`gh run list --commit <merge-sha>`, then
 `gh release view vX.Y.Z`).
@@ -78,12 +82,16 @@ gh release create vX.Y.Z --title "vX.Y.Z" --notes-file <scratchpad>/notes.md --v
 
 Only after the tag exists. If a CI workflow publishes on the tag or release, wait for its run to
 finish and read its result; do not publish by hand as well. Otherwise publish from a clean
-checkout of the tag (`git worktree add --detach <scratchpad>/rel-src vX.Y.Z`):
+checkout of the tag (`git worktree add --detach <scratchpad>/rel-src vX.Y.Z`). Install its
+dependencies and run its build there first (`npm ci` and the build script the README or
+`package.json` names), because a fresh checkout has neither:
 
-- npm: `npm publish --dry-run`, show the file list, then `npm publish`.
+- npm: `npm publish --dry-run`, show the file list and check it holds the entry points (`main`,
+  `bin`, `exports`), then `npm publish`.
 - PyPI: `python3 -m build`, show the files in `dist/`, then `twine upload dist/*`.
 - Homebrew tap: in the tap repo, set the formula's `url` to the tag's tarball, its `sha256`
-  (`curl -sL <url> | shasum -a 256`) and `version`, through a PR there.
+  (`curl -fsSL <url> -o <scratchpad>/src.tar.gz && shasum -a 256 <scratchpad>/src.tar.gz`;
+  `-f` makes a 404 fail instead of hashing an error page) and `version`, through a PR there.
 
 ## 5. Install the published copy and run it
 

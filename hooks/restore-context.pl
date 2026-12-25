@@ -2,8 +2,9 @@
 # Claude Code SessionStart hook for compaction. The rules say to commit at each passing step so
 # work can resume from git, and the user prefers a fresh session to a compacted one. When a
 # compaction happens anyway, the summary can drop where the work stands, so this hook puts the
-# state back from git: the branch, the last commit, the uncommitted files and the handoff. It
-# never blocks: any problem means no output.
+# state back from git: the branch, the last commit, the uncommitted files and the handoff. In an
+# autopilot run (CLAUDE_AUTOPILOT=1, set by scripts/autopilot.sh) it also says to hand off and end
+# the session, so the loop starts a fresh one. It never blocks: any problem means no output.
 use strict;
 use warnings;
 use JSON::PP qw(decode_json encode_json);
@@ -43,6 +44,9 @@ if (@files) {
 }
 push @lines, "- Handoff: $root/$HANDOFF. Read it again before the next step." if handoff_ok($root);
 push @lines, 'Read your task list and the files you are changing again before you edit; the summary may have dropped details.';
+push @lines, 'This is an autopilot run: finish or undo the current step, commit what passes, update '
+    . "$HANDOFF with the handoff skill, and end this session. scripts/autopilot.sh starts a fresh one."
+    if ($ENV{CLAUDE_AUTOPILOT} // '') eq '1';
 
 print encode_json({
     hookSpecificOutput => { hookEventName => 'SessionStart', additionalContext => join("\n", @lines) },

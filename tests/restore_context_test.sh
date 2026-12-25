@@ -10,7 +10,7 @@ trap 'rm -rf "$root"' EXIT
 # want: "context" (the output must contain the pattern), "lacks" (it must not), or "silent".
 expect() {
   local want=$1 name=$2 json=$3 pattern=${4:-} env=${5:-} got=0 out
-  out=$(printf '%s' "$json" | env ${env:+"$env"} "$hook" 2>&1) || got=$?
+  out=$(printf '%s' "$json" | env -u CLAUDE_AUTOPILOT ${env:+"$env"} "$hook" 2>&1) || got=$?
   if [ "$got" -ne 0 ]; then
     echo "FAIL $name: want exit 0, got $got"; echo "$out" | sed 's/^/  /'; failures=$((failures + 1))
   elif [ "$want" = silent ] && [ -n "$out" ]; then
@@ -64,6 +64,8 @@ expect lacks   "a long subject is cut"                      "$(start compact "$l
 expect context "a cut subject ends in ..."                  "$(start compact "$long")" '...\"'
 printf '%s' "$(start compact "$monitor")" | "$hook" > /dev/null 2>&1
 if [ -e "$root/fsmonitor_ran" ]; then echo "FAIL git status ran the repo's fsmonitor"; failures=$((failures + 1)); else echo "ok   git status runs no fsmonitor command"; fi
+expect lacks   "outside autopilot it does not end the session" "$(start compact "$work")" "end this session"
+expect context "under autopilot it says to end the session" "$(start compact "$work")" "end this session" "CLAUDE_AUTOPILOT=1"
 expect silent  "a new session gets nothing"                 "$(start startup "$work")"
 expect silent  "a resumed session gets nothing"             "$(start resume "$work")"
 expect silent  "outside a git repo, no output"              "$(start compact "$plain")"

@@ -255,6 +255,19 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/require-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
 
+The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
+
+| Old name | New name |
+| --- | --- |
+| `no-emoji.pl` | `block-emoji.pl` |
+| `no-secrets.pl` | `block-secrets.pl` |
+| `commit-message.pl` | `check-commit.pl` |
+| `explore-only.pl` | `limit-agents.pl` |
+| `handoff.pl` | `offer-handoff.pl` |
+| `pr-log.pl` | `require-log.pl` |
+
+The old `no-secrets: allow` marker still works in test files.
+
 The five Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:

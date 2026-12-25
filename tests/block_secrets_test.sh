@@ -101,6 +101,8 @@ fresh c4;  stage .env 'X=1'; git_q -C "$repo" commit -q -m old; git -C "$repo" r
            expect 0 "deleting a tracked .env runs"              "git commit -m ok"
 fresh c5;  mkdir "$repo/tests"; stage tests/fake.py "fake = '$aws'  # block-secrets: allow"
            expect 0 "a marked line in a test file runs"      "git commit -m ok"
+fresh c5b; mkdir "$repo/tests"; stage tests/old.py "fake = '$aws'  # no-secrets: allow"
+           expect 0 "the marker's old name still works"       "git commit -m ok"
 fresh c6;  stage old.py "k = '$aws'  # block-secrets: allow"; git_q -C "$repo" commit -q -m old
            printf 'clean\n' >> "$repo/base.txt"; git -C "$repo" add base.txt
            expect 0 "an earlier commit does not block"          "git commit -m ok"

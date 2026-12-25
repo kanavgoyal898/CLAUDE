@@ -16,7 +16,8 @@ use BashCommand;
 use ChangeScan;
 use File::Basename qw(basename);
 
-my $ALLOW_MARKER = 'block-secrets: allow';
+# The second marker is the hook's old name, so test files marked before the rename still pass.
+my @ALLOW_MARKERS = ('block-secrets: allow', 'no-secrets: allow');
 
 # Token formats with a fixed prefix, so a match is rarely an accident. Order matters where
 # one prefix extends another: sk-ant- before sk-.
@@ -68,7 +69,7 @@ exit 0;
 
 sub check_line {
     my ($where, $n, $line, $is_test) = @_;
-    return if $is_test && index($line, $ALLOW_MARKER) >= 0;
+    return if $is_test && grep { index($line, $_) >= 0 } @ALLOW_MARKERS;
     for my $token (@TOKENS) {
         my ($kind, $re) = @$token;
         next unless $line =~ $re;

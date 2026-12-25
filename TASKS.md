@@ -38,7 +38,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] `LOG.md`: restore 8 `Failed:` lines that the #30 commit overwrote with its own (#40)
 - [x] Decision record 0002: plan for agents, skills, knowledge, orchestration, hooks and install (#41)
 - [x] Agent sections: `scripts/check.sh` requires a purpose paragraph and the sections Skills and agents, How you work, Works with, Escalate, Report back and Limits in every agent; update the 11 agents (#43)
-- [ ] `documentation-engineer` agent: comments, docstrings, READMEs and guides, and documentation drift
+- [x] `documentation-engineer` agent: comments, docstrings, READMEs and guides, and documentation drift (#44)
 - [ ] `site-reliability-engineer` agent: incidents, observability, capacity and profiling, moved from `infrastructure-engineer`
 - [ ] `product-designer` agent: UX, interaction design, design specs and accessibility; requirements stay in `scope`
 - [ ] `adversarial-security-engineer` agent: tests exploitable weaknesses in local code and fakes only, and reports

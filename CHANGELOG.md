@@ -29,6 +29,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `release` skill: works out the SemVer version from conventional commits, asks before any tag, runs the repo's release tool, then installs the published release and checks that it runs. `CLAUDE.md` now points to it (#34).
 - `upgrade` skill: upgrades one dependency per PR, reads its changelog, checks the release source, pins it the right way for an app, a library or a GitHub Action, keeps the lockfile change to that package, and compares the full check with a baseline. `CLAUDE.md` now points to it (#35).
 - Decision record 0002: the plan to grow this setup into a supervised engineering environment, with five new agents, eight new skills, `LESSONS.md`, new hooks, install scripts and mixed review stops. Evaluations are left out for now. `TASKS.md` lists one item per planned PR. (#41)
+- `documentation-engineer` agent: writes and checks comments, docstrings, READMEs, guides and API, config and architecture docs against the code, finds drift, and changes docs only. `maintenance-engineer` names it as the owner of docs drift fixes, and `CLAUDE.md` lists it. (#44)
 
 ### Changed
 

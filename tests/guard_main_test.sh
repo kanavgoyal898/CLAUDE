@@ -99,6 +99,17 @@ expect 2 "a case pattern ) does not end a subshell"     on-feature "(cd $tmp/on-
 expect 2 "a case pattern ) keeps the cd before it"      on-feature "cd $tmp/on-main && case x in x) git commit -m x;; esac"
 expect 0 "a cd inside ( ) applies inside it"            on-main    "(cd $tmp/on-feature && git commit -m x)"
 expect 0 "a cd after ( ) still applies"                 on-main    "(ls); cd $tmp/on-feature && git commit -m x"
+# Review findings on #37: opens inside a case, a case after a wrapper word, and ) in a comment.
+expect 2 'a $( ) inside a case keeps the stack in step'  on-main    "(cd $tmp/on-feature; case x in x) y=\$(pwd);; esac); git commit -m x"
+expect 2 "an (x) case pattern keeps the stack in step"   on-main    "(cd $tmp/on-feature; case x in (x) true;; esac); git commit -m x"
+expect 2 "a subshell in a case arm keeps the stack"      on-main    "(cd $tmp/on-feature; case x in x) (true);; esac); git commit -m x"
+expect 2 "a case after { is still a case"                on-feature "(cd $tmp/on-main && { case x in x) true;; esac; git commit -m x; })"
+expect 2 "a case after then is still a case"             on-feature "(cd $tmp/on-main && if true; then case x in x) true;; esac; git commit -m x; fi)"
+expect 2 "a ) in a comment does not end a subshell"      on-feature "(cd $tmp/on-main # done :)"$'\n'"git commit -m x)"
+expect 2 'parens inside ${ } do not undo a cd'           on-feature "y=\${x//(/}; cd $tmp/on-main; z=\${x//)/}; git commit -m x"
+expect 2 "a case after ! is still checked"               on-feature "( cd $tmp/on-main; ! case a in b) :;; esac; git commit -m x )"
+expect 2 "a comment with ( and ) does not undo a cd"     on-feature "# step (1"$'\n'"cd $tmp/on-main"$'\n'"# done)"$'\n'"git commit -m x"
+expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

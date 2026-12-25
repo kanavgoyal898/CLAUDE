@@ -31,28 +31,25 @@ sub read_input {
 # expands holds one flag per word: true when the shell would expand something in it, such
 # as $HOME or $(cmd) outside single quotes. heredoc holds the bodies of heredocs the command
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
+#
+# A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
+# tell a subshell's ) from another ), such as a case pattern or a comment, so at each ) it
+# keeps both the state from before the ( and the state inside it. Each later command is
+# returned once for each state kept, so a wrong ) can make the hooks check more, never less.
 sub commands {
     my ($command, $dir) = @_;
-    my $prev_dir = $dir;
-    my %vars;
-    my @out;
-    # A ( or $( runs in a subshell, so a cd or an assignment in it ends at its ). The ) after
-    # a case pattern closes nothing, so closes are ignored between case and esac.
-    my @saved;
-    my $in_case = 0;
+    my @states = ({ dir => $dir, prev => $dir, vars => {} });
+    my (@saved, @out);
     for my $seg (segments($command)) {
-        if ($seg->{open}) { push @saved, [$dir, $prev_dir, {%vars}]; next }
-        if ($seg->{close}) {
-            if (!$in_case && @saved) { my $v; ($dir, $prev_dir, $v) = @{ pop @saved }; %vars = %$v }
-            next;
-        }
+        if ($seg->{open}) { push @saved, [map { copy_state($_) } @states]; next }
+        if ($seg->{close}) { @states = unique_states(@{ pop @saved }, @states) if @saved; next }
         my @w = @{ $seg->{words} };
-        $in_case++ if $w[0] eq 'case';
-        $in_case-- if $w[0] eq 'esac' && $in_case;
+        my %assign;
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
-            $vars{$1} = $2;
+            $assign{$1} = $2;
             shift @w;
         }
+        $_->{vars} = { %{ $_->{vars} }, %assign } for @states;
         while (@w && $WRAPPERS{$w[0]}) {
             my $wrapper = shift @w;
             shift @w while $wrapper eq 'env' && @w && ($w[0] =~ /^-/ || $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/);
@@ -62,14 +59,30 @@ sub commands {
             shift @w;
             shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
             my $target = $w[0] // $ENV{HOME};
-            my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
-            ($prev_dir, $dir) = ($dir, $new);
+            for my $st (@states) {
+                my $new = $target eq '-' ? $st->{prev} : resolve($st->{dir}, $target, $st->{vars});
+                ($st->{prev}, $st->{dir}) = ($st->{dir}, $new);
+            }
+            @states = unique_states(@states);
             next;
         }
         # Words are only ever removed from the front, so the flags of the rest are the last ones.
         my @expands = @{ $seg->{expands} }[-@w .. -1];
-        push @out, { words => \@w, expands => \@expands, heredoc => $seg->{heredoc}, dir => $dir,
-                     vars => {%vars} };
+        push @out, map { { words => [@w], expands => [@expands], heredoc => $seg->{heredoc},
+                           dir => $_->{dir}, vars => { %{ $_->{vars} } } } } @states;
+    }
+    return @out;
+}
+
+sub copy_state { my ($st) = @_; return { %$st, vars => { %{ $st->{vars} } } } }
+
+# Drop states that are the same in folder, cd - folder and variables.
+sub unique_states {
+    my (%seen, @out);
+    for my $st (@_) {
+        my $v = $st->{vars};
+        my $key = join "\0", map({ $_ // "\0undef" } $st->{dir}, $st->{prev}), map { "$_=$v->{$_}" } sort keys %$v;
+        push @out, $st unless $seen{$key}++;
     }
     return @out;
 }

@@ -110,6 +110,8 @@ fresh c8;  printf '.env\n' > "$repo/.gitignore"; git_q -C "$repo" add .gitignore
            expect 0 "an ignored .env with add -A runs"          "git add -A && git commit -m ok"
 fresh s1;  stage .env 'API_KEY=abc'
            expect 2 "a cd inside ( ) does not skip the scan"    "(cd $tmp && ls); git commit -m ok"
+fresh s2;  stage .env 'API_KEY=abc'; git -C "$repo" switch -q -c side
+           expect 2 "a case after { does not skip the scan"     "cd $tmp; (cd $repo && { case a in a) :;; esac; } && git commit -m ok)"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

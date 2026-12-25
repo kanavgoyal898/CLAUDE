@@ -168,6 +168,7 @@ expect 2 "a group after time is counted"                   on-main    "time { cd
 expect 2 "a piped group inside a group does not leak"      on-feature "{ cd $tmp/on-main; { cd $tmp/on-feature; cd $tmp/on-feature; } | true; git commit -m x; }"
 expect 2 "a comment after | still continues the pipeline"  on-main    "true | # note"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
 expect 2 "the last part of a pipeline into a group is a subshell" on-main "true | { cd $tmp/on-feature; }; git commit -m x"
+expect 2 "a loop closed with a redirect still counts as one part" on-main "while read l; do cd $tmp/on-feature; done</dev/null | cat; git commit -m x"
 expect 0 "a cd in a { } group still applies"               on-main    "{ cd $tmp/on-feature; }; git commit -m x"
 expect 0 "a cd in an if still applies"                     on-main    "if true; then cd $tmp/on-feature; fi; git commit -m x"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"

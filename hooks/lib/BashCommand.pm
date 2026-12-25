@@ -102,7 +102,8 @@ sub commands {
             next;
         }
         my @w = @{ $seg->{words} };
-        if (@groups && $GROUP_CLOSE{$w[0]}) {
+        # A closer can carry a redirect with no space, as in done</dev/null.
+        if (@groups && $w[0] =~ /^(\}|fi|done|esac)(?:[0-9]*[<>&]|\z)/ && $GROUP_CLOSE{$1}) {
             ($pipe_start, $list_start, $in_pipe) = @{ pop @groups };
         }
         # Openers can follow wrapper words, as in `do if`, `then {` and `time {`.

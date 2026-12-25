@@ -2,6 +2,9 @@ name: Bug report
 description: Something does not work as expected.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: Do not report security problems here. Follow the steps in this repo's SECURITY.md instead.
   - type: textarea
     id: what-happened
     attributes:

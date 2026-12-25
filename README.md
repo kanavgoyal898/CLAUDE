@@ -48,6 +48,14 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Bug form: what happened, expected, steps, version, environment, logs |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Feature form: problem, proposal, alternatives, out of scope |
 | `.github/ISSUE_TEMPLATE/config.yml` | Turns off blank issues, so every issue starts from a form |
+| `AGENTS.md` | Project instructions for agents: setup, commands, layout, conventions, gotchas |
+| `CLAUDE.md` | One line, `@AGENTS.md`, so Claude Code reads `AGENTS.md` |
+| `CHANGELOG.md` | Keep a Changelog layout with an Unreleased section. Delete it if release-please writes the changelog |
+| `TASKS.md` | Committed backlog of `[ ]` and `[x]` items |
+| `LOG.md` | One dated entry per PR: done, learned, failed |
+| `SECURITY.md` | How to report a vulnerability privately. Needs private vulnerability reporting turned on in the repo's settings |
+| `docs/decisions/0000-template.md` | Decision record: context, options, decision, consequences |
+| `docs/logging.md` | Logging guide: format, levels, where logs go, what never to log |
 
 ## Editing
 

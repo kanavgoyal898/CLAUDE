@@ -8,5 +8,5 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] More detailed PR template and issue forms (#13)
 - [x] CLAUDE.md rule and README section that point to `templates/` (#14)
 - [x] Turn on private vulnerability reporting, which SECURITY.md relies on (#11)
-- [ ] Claude Code hooks, starting with a guard against commits on `main`
-- [ ] Branch protection on `main`
+- [x] Claude Code hooks, starting with a guard against commits on `main` (#15)
+- [x] Branch protection on `main`: PR and both checks required, admins included, no force pushes (#15)

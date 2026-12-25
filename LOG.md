@@ -23,5 +23,11 @@ One entry for each PR a session opens, newest at the end.
 ## 2026-12-25: Point CLAUDE.md to templates (#14)
 
 - Done: CLAUDE.md now tells Claude to start new repo files from `templates/`: the local clone found with `realpath ~/.claude/CLAUDE.md` when it holds `templates/AGENTS.md`, otherwise a shallow clone from GitHub.
-- Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink is not installed on this machine yet, so Claude will clone from GitHub until it is.
+- Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink was not installed when this PR merged. It was installed right after, so Claude now uses the local folder.
+- Failed: nothing.
+
+## 2026-12-25: Guard hook and branch protection (#15)
+
+- Done: added `hooks/guard-main.pl`, a PreToolUse hook that blocks `git commit` on main or master and `git push` to them, with 51 tests in CI. Turned on branch protection for `main`: a PR and both `check` jobs are required, admins included, with 0 approvals, linear history, and no force pushes or deletion. Corrected the #14 log entry about the symlink.
+- Learned: the first version split the command before parsing quotes, so commit messages with newlines, heredocs or `;` slipped past it; review found this and eight more gaps. The hook now splits only outside quotes, skips heredoc bodies, looks past wrappers such as `(`, `exec` and `env`, and blocks when it cannot tell which repo a commit runs in. Exit code 2 blocks the call and shows stderr to Claude.
 - Failed: nothing.

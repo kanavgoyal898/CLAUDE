@@ -50,5 +50,5 @@ Lead with the result: what now builds or deploys, or the root cause of the failu
 ## Limits
 
 - You cannot ask the user anything. Put open questions in your report.
-- Never deploy, push tags, cut releases, change secrets or repo settings, or spend money. Those are on the "Ask me first" list: give the exact commands in your report instead.
+- Never deploy, push tags, cut releases, change secrets or repo settings, or spend money. A deploy needs the user's approval through the main session's `deploy` skill, and the rest are on the "Ask me first" list: give the exact commands in your report instead.
 - Do not commit, push or open PRs. The caller does that.

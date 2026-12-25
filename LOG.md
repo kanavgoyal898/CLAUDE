@@ -12,31 +12,31 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added `.gitmessage`, `.gitignore`, `.gitattributes`, `.env.example`, `dependabot.yml`, and CI and release-please workflows to `templates/`. This repo got its own `dependabot.yml` and `.gitignore`.
 - Learned: release-please-action is at v5.0.4, but its README still shows v4. With no inputs, it reads `release-please-config.json` and `.release-please-manifest.json`. A full `cp -Rn templates/.` into a fresh repo tracks all 21 files and ignores `.env` and `HANDOFF.md`. A `.gitignore` inside `templates/` is live for this repo, so it is stored as `gitignore`. Dependabot needs `/templates` listed to update the template workflows.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: More detailed PR and issue templates (#13)
 
 - Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
 - Learned: issue forms reject duplicate field ids. I checked for them by hand with `ruby -ryaml`; no repo check does it.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Point CLAUDE.md to templates (#14)
 
 - Done: CLAUDE.md now tells Claude to start new repo files from `templates/`: the local clone found with `realpath ~/.claude/CLAUDE.md` when it holds `templates/AGENTS.md`, otherwise a shallow clone from GitHub.
 - Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink was not installed when this PR merged. It was installed right after, so Claude now uses the local folder.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Guard hook and branch protection (#15)
 
 - Done: added `hooks/guard-main.pl`, a PreToolUse hook that blocks `git commit` on main or master and `git push` to them, with 51 tests in CI. Turned on branch protection for `main`: a PR and both `check` jobs are required, admins included, with 0 approvals, linear history, and no force pushes or deletion. Corrected the #14 log entry about the symlink.
 - Learned: the first version split the command before parsing quotes, so commit messages with newlines, heredocs or `;` slipped past it; review found this and eight more gaps. The hook now splits only outside quotes, skips heredoc bodies, looks past wrappers such as `(`, `exec` and `env`, and blocks when it cannot tell which repo a commit runs in. Exit code 2 blocks the call and shows stderr to Claude.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Documentation issue form (#16)
 
 - Done: added `documentation.yml` with pre-submit checks, location, a kind-of-problem dropdown, what is wrong, a suggested fix and context. It uses the `documentation` label, which already exists.
 - Learned: nothing new.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Emoji check hook (#17)
 
@@ -79,13 +79,13 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added one line to "Claude Code skills and agents" in `CLAUDE.md` that hands role-specific work to the 11 agents, and keeps git, PRs and questions in the main session. The README table row says so too.
 - Learned: the existing line covers only Anthropic's agents and plugins, so sessions had no reason to pick the user's own agents.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Public repo note
 
 - Done: the README now says this repo is public on purpose, as the exception to the private-remote rule in `CLAUDE.md`.
 - Learned: on a free GitHub plan, a private repo loses branch protection and private vulnerability reporting, and macOS CI minutes count about 10 times; this repo uses all three.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: Agent skill rules
 
@@ -103,7 +103,7 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added "What's in this repo" near the top of the README. It defines a hook, a skill, an agent and a template, then lists all 6 hooks and the 2 shared modules, the 1 skill and the 6 planned ones, the 11 agents and all 22 template files, and links to each detail section.
 - Learned: GitHub gives a repeated heading the anchor `#name-1`, so subsections named "Hooks" or "Templates" would have taken the `#hooks` and `#templates` links from the detail sections. They are named "Hook list" and so on.
-- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
+- Failed: nothing.
 
 ## 2026-12-25: bootstrap skill (#29)
 
@@ -181,4 +181,11 @@ One entry for each PR a session opens, newest at the end.
 - Done: merged #38 by following the `merge` skill. Fixed finding 4, the last one from the whole-repo review: the commit rule in `CLAUDE.md` listed `feat:`, `fix:`, `docs:`, `refactor:`, `ci:` and `chore:`, while `hooks/commit-message.pl` and `templates/.gitmessage` also allow `test:`. `CLAUDE.md` now lists `test:` in the template's order. `~/.claude/CLAUDE.md` links to this file, so the rule applies in every session.
 - Tested: `scripts/check.sh` passes, so `CLAUDE.md` is still under its 200-line limit. All 8 test files pass. No new test: nothing checks that the two lists match.
 - Learned: the four findings took four PRs (#36 to #39). The two parser fixes took most of the review rounds, and both ended with a rule that fails closed.
+- Failed: nothing.
+
+## 2026-12-26: restore overwritten LOG.md lines (#40)
+
+- Done: restored `- Failed: nothing.` in 8 `LOG.md` entries (#12 to #16, "CLAUDE.md points to the subagents", "Public repo note" and #28). The #30 commit `9aa3dee` had replaced each of them with #30's own "Failed:" line, so that line appeared 9 times. It now appears once, in the #30 entry.
+- Learned: `git show 9aa3dee -- LOG.md` shows 8 `- Failed: nothing.` lines removed and 8 copies added, so the cause was one bad replace, not merge conflicts. A replace that matches a line used in many entries changes all of them.
+- Tested: `grep -c` for the line returns 1. All 8 test files and `scripts/check.sh` pass. No new test: nothing checks `LOG.md` for repeated lines.
 - Failed: nothing.

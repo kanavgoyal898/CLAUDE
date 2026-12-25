@@ -40,6 +40,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 
 | Skill | What it does |
 | --- | --- |
+| `architecture` | Designs a change before code: map, requirements, two or three options with tradeoffs, Mermaid diagrams, a small-PR split with checks, and a decision record. Agents may use it |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
 | `debug` | Finds and fixes a bug's root cause: reproduce, failing test, narrow down by experiment, smallest fix, then search for the same mistake. Agents may use it |
 | `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `offer-handoff.pl` makes the next session pick it up |
@@ -200,6 +201,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 
 | Skill | Does |
 | --- | --- |
+| `architecture` | Designs a change that spans packages or alters an API, protocol, data model or dependency, and agents may use it. It maps the components and boundaries the change touches, states requirements with numbers, assumptions and what is out of scope, and compares two or three real options on complexity, risk, cost to change later and what each rules out. It recommends the simplest one that works, and designs the parts that are hard to change: interfaces, data and migrations, boundaries, failure and security. It draws them in Mermaid, splits the work into small PRs with checks and owners, and writes a decision record for a consequential choice. `software-architect` works from it |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
 | `debug` | Fixes a bug from its root cause, and agents may use it. It reproduces the bug with the smallest failing input (counting failures over 20 runs when it is flaky), writes the failing test with the real input, and narrows the cause by testable hypotheses: halving the input, the path or the history with `git bisect run` in a scratch clone. It states the cause with evidence, makes the smallest fix, checks that the test fails without it, runs the full check, and lists the same mistake elsewhere. If it cannot reproduce the bug, it adds the logging that would explain the next failure instead of guessing |
 | `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `offer-handoff.pl` hook makes the next session pick it up |

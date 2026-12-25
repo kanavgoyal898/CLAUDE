@@ -22,6 +22,6 @@ One entry for each PR a session opens, newest at the end.
 
 ## 2026-12-25: Point CLAUDE.md to templates (#14)
 
-- Done: CLAUDE.md now tells Claude to start new repo files from `templates/`, found through the `~/.claude/CLAUDE.md` symlink, with the GitHub folder as a fallback.
-- Learned: the symlink is not installed on this machine yet, so until it is, Claude will use the GitHub fallback.
+- Done: CLAUDE.md now tells Claude to start new repo files from `templates/`: the local clone found with `realpath ~/.claude/CLAUDE.md` when it holds `templates/AGENTS.md`, otherwise a shallow clone from GitHub.
+- Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink is not installed on this machine yet, so Claude will clone from GitHub until it is.
 - Failed: nothing.

@@ -57,7 +57,8 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `backend-engineer` | Builds and fixes APIs, business logic, jobs, integrations, CLIs and MCP servers |
 | `database-engineer` | Designs schemas, migrations, indexes and queries |
 | `ai-ml-engineer` | Builds features on language models and ML, and proves them with evals |
-| `infrastructure-engineer` | Builds and fixes CI, GitHub Actions, containers, deploys and runbooks |
+| `infrastructure-engineer` | Builds and fixes CI, GitHub Actions, containers, infrastructure as code and deploys |
+| `site-reliability-engineer` | Handles incidents, observability, service levels, capacity and profiling of running services |
 | `research-scientist` | Answers open questions with sources and measured experiments |
 | `qa-engineer` | Writes failing tests for bugs, plans tests, and checks features end to end |
 | `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
@@ -114,7 +115,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 12 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 13 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
@@ -123,7 +124,8 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers |
 | `database-engineer` | Schemas, migrations, indexes, queries |
 | `ai-ml-engineer` | LLM and model features, prompts, agents, evals |
-| `infrastructure-engineer` | CI, GitHub Actions, containers, deploys, incidents, runbooks |
+| `infrastructure-engineer` | CI, GitHub Actions, containers, infrastructure as code, deploys |
+| `site-reliability-engineer` | Incidents, logs, metrics, traces and alerts, service levels, capacity, profiling |
 | `research-scientist` | Prior art, comparisons, experiments, analysis |
 | `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
 | `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |

@@ -4,6 +4,8 @@
 
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
+This repo is public on purpose, so others can read and copy the setup under the MIT license. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
+
 ## What's in CLAUDE.md
 
 | Section | What it covers |

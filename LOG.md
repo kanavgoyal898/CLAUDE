@@ -79,4 +79,9 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added one line to "Claude Code skills and agents" in `CLAUDE.md` that hands role-specific work to the 11 agents, and keeps git, PRs and questions in the main session. The README table row says so too.
 - Learned: the existing line covers only Anthropic's agents and plugins, so sessions had no reason to pick the user's own agents.
+
+## 2026-12-25: Public repo note
+
+- Done: the README now says this repo is public on purpose, as the exception to the private-remote rule in `CLAUDE.md`.
+- Learned: on a free GitHub plan, a private repo loses branch protection and private vulnerability reporting, and macOS CI minutes count about 10 times; this repo uses all three.
 - Failed: nothing.

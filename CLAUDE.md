@@ -56,7 +56,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 ### New feature
 
 1. Agree on scope, what is left out, and the checks that prove it works.
-2. Plan the files, the approach and the split into small PRs. Once I approve a plan, carry it through without asking at each step.
+2. Plan the files, the approach and the split into small PRs, with diagrams where they help. Once I approve a plan, work through it without asking at each step.
 3. Branch. Write failing tests for the smallest end-to-end slice, make them pass, then extend.
 4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it at narrow and wide sizes.
 5. Update the docs, open the PR, get CI green, then report.
@@ -81,7 +81,8 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 ### Questions and explanations
 
 - Answer with evidence from files, logs or commands. Don't change code unless I ask.
-- Explain in plain words, step by step, as if to a newcomer. Use a flowchart (Mermaid or ASCII) for workflows with more than three steps.
+- Explain in plain words, step by step, as if to a newcomer.
+- Draw diagrams in Mermaid, which renders on GitHub: flowcharts for user workflows with more than three steps, architecture diagrams for components and their boundaries, data flow diagrams for how data moves, ER diagrams for data models, and sequence diagrams for calls between parts. Use them in explanations, plans and PRs. In terminal replies, where Mermaid shows as raw source, use ASCII instead.
 - Prefer short, concrete sentences, active voice, and consistent terms. Use an ASD-STE100-inspired style when it improves clarity, but preserve technical nuance and don't claim strict compliance.
 - Choose the format that best supports understanding: prose for simple answers, diagrams for relationships or workflows, and interactive HTML, animation, or video when exploration or motion adds real value. Create custom artifacts when requested or meaningfully more useful; keep them accessible, accurate, and proportionate.
 - Never embed API keys in generated artifacts or source code. Use environment variables or secret storage, and follow the approval rule before paid API calls.
@@ -91,7 +92,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility.
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
-- Keep PRs small. The body has Summary, Why, How it was tested, and Known limits.
+- Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits.
 - Before merging, run `/code-review` on the PR, fix what's real, and wait for CI to pass. Then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
 - Stacked PRs: retarget each child to `main` with `gh api -X PATCH repos/O/R/pulls/N -f base=main` before merging the parent, or the child gets closed. `gh pr edit --base` fails here.
 - Releases follow SemVer through the repo's release tool (release-please, a Homebrew tap or npm). Only tag after I approve. Afterwards, install the published release and check that it runs.

@@ -62,7 +62,7 @@ Rules that all of them share:
 - Agents use only Anthropic's skills: those bundled with Claude Code and those from Anthropic's own skill collections and plugins. They skip a skill from any other publisher, or one whose source they cannot tell.
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
-- No agent can start other agents. The main session decides who works.
+- An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. This rule is in each agent's instructions only: Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools.
 - `code-reviewer` and `security-engineer` cannot edit files, so their review stays independent of the fix.
 
 A new feature usually flows like this. Small changes skip the steps they don't need.

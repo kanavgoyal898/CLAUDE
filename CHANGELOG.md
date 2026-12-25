@@ -15,6 +15,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `hooks/guard-main.pl`, a Claude Code hook that blocks commits and pushes to `main` or `master`, with 51 tests run in CI (#15).
 - Documentation issue form in `templates/` and `.github/` (#16).
 - `hooks/no-emoji.pl`, a Claude Code hook that blocks commits and `gh pr` or `gh issue` text with emoji, with 39 tests run in CI. Both hooks now share `hooks/lib/BashCommand.pm` (#17).
+- `hooks/no-secrets.pl`, a Claude Code hook that blocks secret files and token-shaped lines in commits and `gh pr` or `gh issue` text, with 35 tests run in CI. The commit scan moved into `hooks/lib/ChangeScan.pm`, shared with `no-emoji.pl` (#18).
 
 ### Changed
 

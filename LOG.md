@@ -43,3 +43,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `hooks/no-emoji.pl`, which checks commit messages, added lines and `gh pr` or `gh issue` text for emoji, with 39 tests in CI. Moved the command parsing out of `guard-main.pl` into `hooks/lib/BashCommand.pm`, shared by both hooks; the 51 guard tests pass before and after.
 - Learned: a hook runs before the command, so in `git add -A && git commit` nothing is staged yet. The hook looks at unstaged and untracked changes too when the same command stages files or the commit uses `-a`.
 - Failed: the first version, with 22 tests, was reviewed and had 10 gaps. It checked the whole command, so an `echo` with an emoji blocked a clean commit. Any `git add` made it scan every untracked file. It missed files from a subfolder, `git commit <path>`, `-aF`, `gh pr merge`, `--body-file`, lines starting with `++`, `diff.relative`, unstaged edits before the first commit, and UTF-16 files. Each got a failing test first, then a fix.
+
+## 2026-12-25: Secrets check hook (#18)
+
+- Done: added `hooks/no-secrets.pl`, which blocks files that usually hold secrets and lines that look like keys or tokens, in commits and `gh` text, with 35 tests in CI. Moved the scan of commits and `gh` text out of `no-emoji.pl` into `hooks/lib/ChangeScan.pm`; the 39 emoji tests pass before and after.
+- Learned: fake tokens in tests are built at run time, so the test file never holds a whole token for a scanner or GitHub push protection to flag. An empty new file has no `+++` line in a diff, so a file is reported at the end of its diff header.
+- Failed: review found six gaps. Paths with non-ASCII folders were quoted in diff headers, so a `.env` there got through; `git add -f -A` ignored the force; names were case-sensitive; `prod.env.local` and `.envrc` were missed; and the block message told Claude to add the allow marker itself. The marker now counts only in test files. Each gap got a failing test first.

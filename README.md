@@ -42,24 +42,24 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 `agents/` holds 11 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
-| Agent | Use it for | Preloaded skills | Skills it loads when needed |
-| --- | --- | --- | --- |
-| `product-manager` | Scope, acceptance criteria, ranked backlog, "What's next?", specs and updates | none | `doc-coauthoring`, `internal-comms`, `engineering:standup`, `docx`, `pptx`, `xlsx` |
-| `software-architect` | Designs that span packages or change an API, protocol or data model; decision records | `engineering:architecture`, `engineering:system-design` | `engineering:tech-debt` |
-| `frontend-engineer` | UI, accessibility, browser checks | `frontend-design` | `webapp-testing`, `engineering:debug`, `engineering:testing-strategy` |
-| `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers | `engineering:system-design` | `engineering:debug`, `engineering:testing-strategy`, `mcp-builder`, `claude-api` |
-| `database-engineer` | Schemas, migrations, indexes, queries | `engineering:system-design` | `engineering:deploy-checklist`, `engineering:architecture`, `engineering:debug` |
-| `ai-ml-engineer` | LLM and model features, prompts, agents, evals | none | `claude-api`, `mcp-builder`, `engineering:debug`, `engineering:testing-strategy`, `dataviz` |
-| `infrastructure-engineer` | CI, GitHub Actions, containers, deploys, incidents, runbooks | `engineering:deploy-checklist` | `engineering:incident-response`, `engineering:debug`, `engineering:documentation` |
-| `research-scientist` | Prior art, comparisons, experiments, analysis | none | `dataviz`, `pdf`, `xlsx`, `claude-api`, `doc-coauthoring` |
-| `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks | `engineering:testing-strategy` | `webapp-testing`, `engineering:debug` |
-| `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan | `engineering:code-review` | `engineering:testing-strategy`, `engineering:tech-debt` |
-| `security-engineer` | Security review of a change or threat model of a design | `engineering:code-review` | built-in `security-review`, `engineering:architecture` |
+| Agent | Use it for |
+| --- | --- |
+| `product-manager` | Scope, acceptance criteria, ranked backlog, "What's next?", specs and updates |
+| `software-architect` | Designs that span packages or change an API, protocol or data model; decision records |
+| `frontend-engineer` | UI, accessibility, browser checks |
+| `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers |
+| `database-engineer` | Schemas, migrations, indexes, queries |
+| `ai-ml-engineer` | LLM and model features, prompts, agents, evals |
+| `infrastructure-engineer` | CI, GitHub Actions, containers, deploys, incidents, runbooks |
+| `research-scientist` | Prior art, comparisons, experiments, analysis |
+| `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
+| `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
+| `security-engineer` | Security review of a change or threat model of a design |
 
 Rules that all of them share:
 
-- A preloaded skill's full text loads when the agent starts, so only small, core skills are preloaded. The others load through the Skill tool when the task needs them. `claude-api` is over 100 KB, so it is never preloaded. A skill that is not installed is skipped, and the agent says so in its report.
-- The `engineering:` skills come from the `engineering` plugin, and the others from Anthropic's bundled skills. Without them, the agents still work from their own instructions.
+- Each agent picks its own skills from the ones its Skill tool lists, and loads more as the work changes. The agent files name no skills, because the set of skills keeps changing.
+- Agents use only Anthropic's skills: those bundled with Claude Code and those from Anthropic's own skill collections and plugins. They skip a skill from any other publisher, or one whose source they cannot tell.
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
 - No agent can start other agents. The main session decides who works.

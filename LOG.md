@@ -64,6 +64,6 @@ One entry for each PR a session opens, newest at the end.
 
 ## 2026-12-25: Subagents
 
-- Done: added 11 subagents in `agents/`, a README section with their skills, shared rules, a workflow diagram and install steps, and a check in `scripts/check.sh` for each agent's frontmatter, with 8 new tests.
-- Learned: from the Claude Code docs, the `skills` field injects each skill's full text at startup, and without it a subagent can still load skills through the Skill tool. So agents preload only small core skills and name the rest. `claude-api` is 115 KB and is never preloaded. A missing skill is skipped with a debug-log warning. Subagents can nest up to three levels when given the `Agent` tool; these agents are not.
+- Done: added 11 subagents in `agents/`, a README section with their roles, shared rules, a workflow diagram and install steps, and a check in `scripts/check.sh` for each agent's frontmatter, with 8 new tests.
+- Learned: from the Claude Code docs, the `skills` field injects each skill's full text at startup, and without it a subagent can still load skills through the Skill tool. The first version preloaded core skills and named the rest. It now names none: skills keep changing, so each agent picks from what its Skill tool lists, using only Anthropic's skills. Subagents can nest up to three levels when given the `Agent` tool; these agents are not.
 - Failed: a probe agent in a project `.claude/agents/` folder made mid-session was not picked up, so plugin-prefixed names in `skills:` and the symlinked `~/.claude/agents` are not tested yet.

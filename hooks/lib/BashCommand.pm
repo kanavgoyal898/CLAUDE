@@ -60,7 +60,10 @@ sub commands {
     # separator was a |.
     my $snap = sub { [$dir, $prev_dir, {%vars}] };
     my ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
-    my $groups = 0;                                     # compound commands open now
+    # One entry per compound command open now: the pipeline and list state from before it, so
+    # a ; inside the group refreshes only the group's own start, and its close restores the
+    # outer start for the | or & that may follow.
+    my @groups;
     # As at a ), a value that differs from the snapshot becomes unknown, never the old value.
     my $forget = sub {
         my ($sdir, $sprev, $svars) = @{ $_[0] };
@@ -74,15 +77,14 @@ sub commands {
             $forget->($pipe_start) if $in_pipe || $sep eq 'pipe';
             $forget->($list_start) if $sep eq 'job';
             $in_pipe = $sep eq 'pipe';
-            next if $groups;                            # inside a group, keep its start
             $pipe_start = $snap->() unless $in_pipe;
             $list_start = $snap->() if $sep eq 'end' || $sep eq 'job';
             next;
         }
         if ($seg->{open}) {
             if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
-            push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe, $groups];
-            ($pipe_start, $list_start, $in_pipe, $groups) = ($snap->(), $snap->(), 0, 0);
+            push @saved, [$dir, $prev_dir, {%vars}, $pipe_start, $list_start, $in_pipe, [@groups]];
+            ($pipe_start, $list_start, $in_pipe, @groups) = ($snap->(), $snap->(), 0);
             next;
         }
         if ($seg->{close}) {
@@ -93,12 +95,23 @@ sub commands {
             }
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
             $forget->($_) for @open;
-            ($pipe_start, $list_start, $in_pipe, $groups) = @{ $open[0] }[3 .. 6] if @{ $open[0] } > 3;
+            if (@{ $open[0] } > 3) {
+                ($pipe_start, $list_start, $in_pipe) = @{ $open[0] }[3 .. 5];
+                @groups = @{ $open[0][6] };
+            }
             next;
         }
         my @w = @{ $seg->{words} };
-        for my $word (@w) { last unless $GROUP_OPEN{$word} || $word eq '!'; $groups++ if $GROUP_OPEN{$word} }
-        $groups-- if $groups && $GROUP_CLOSE{$w[0]};
+        if (@groups && $GROUP_CLOSE{$w[0]}) {
+            ($pipe_start, $list_start, $in_pipe) = @{ pop @groups };
+        }
+        # Openers can follow wrapper words, as in `do if`, `then {` and `time {`.
+        for my $word (@w) {
+            last unless $GROUP_OPEN{$word} || $WRAPPERS{$word};
+            next unless $GROUP_OPEN{$word};
+            push @groups, [$pipe_start, $list_start, $in_pipe];
+            ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
+        }
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
             $vars{$1} = $2;
             shift @w;
@@ -205,7 +218,7 @@ sub segments {
             $i += length $&;
         } elsif ($c eq "\n") {
             # After a trailing |, && or ||, the next line continues the same pipeline or list.
-            my $continues = !@{ $cur->{words} } && !$in_word && @segments
+            my $continues = (!@{ $cur->{words} } && !$in_word || $cur->{comment}) && @segments
                 && ($segments[-1]{sep} // '') =~ /^(?:pipe|list)$/;
             $finish_segment->();
             push @segments, { sep => 'end' } unless $continues;
@@ -239,6 +252,8 @@ sub segments {
             $finish_word->();
             $i++;
         } else {
+            # A # that starts the first word is a comment; only the line rule reads this.
+            $cur->{comment} = 1 if $c eq '#' && !$in_word && !@{ $cur->{words} };
             $expands = 1 if $c eq '$' || $c eq '`';
             $redirect = $c eq '>' || $c eq '<';
             $word .= $c;

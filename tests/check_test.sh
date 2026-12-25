@@ -72,7 +72,17 @@ missing_file()     { printf 'x\n' > gone.md; git add gone.md; git update-index -
 # Subagent files: frontmatter between --- lines, a name equal to the file name, a description.
 # Every agent wires in hooks/explore-only.pl, so it can start no agent but Explore.
 HOOK_FM='hooks:\n  PreToolUse:\n    - matcher: Agent\n      hooks:\n        - type: command\n          command: "$HOME/.claude/agents/../hooks/explore-only.pl"\n'
-agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n$HOOK_FM---\nBody.\n" > "agents/$3.md"; }
+# A body with a purpose paragraph and the six sections every agent needs, in order.
+AGENT_BODY="\nYou are the QA engineer.\n\n## Skills and agents\n\nx\n\n## How you work\n\nx\n\n## Works with\n\nx\n\n## Escalate\n\nx\n\n## Report back\n\nx\n\n## Limits\n\nx\n"
+agent()            { mkdir -p agents; printf -- "---\nname: $1\ndescription: $2\n$HOOK_FM---$AGENT_BODY" > "agents/$3.md"; }
+# Write a valid agent, then change its body with a perl expression.
+agent_edit()       { agent qa-engineer "Writes tests." qa-engineer; perl -0pi -e "$1" agents/qa-engineer.md; }
+agent_no_escalate() { agent_edit "s/## Escalate\n\nx\n\n//"; }
+agent_swapped()    { agent_edit "s/## Works with/## TMP/; s/## Escalate/## Works with/; s/## TMP/## Escalate/"; }
+agent_no_purpose() { agent_edit "s/You are the QA engineer.\n\n//"; }
+agent_h3_section() { agent_edit "s/## Works with/### Works with/"; }
+agent_extra()      { agent_edit "s/## Limits/## Examples\n\nx\n\n## Limits/"; }
+agent_trailing()   { agent_edit "s/## Escalate/## Escalate now/"; }
 agent_no_hook()    { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nBody.\n' > agents/qa-engineer.md; }
 # The hook named only in the body, after the closing ---, does not count.
 agent_hook_body()  { mkdir -p agents; printf -- '---\nname: qa-engineer\ndescription: x\n---\nhooks/explore-only.pl\n' > agents/qa-engineer.md; }
@@ -143,6 +153,12 @@ expect 0 "agents/README.md is not an agent"     agent_readme
 expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
+expect 1 "agent without a required section fails" agent_no_escalate "agents/qa-engineer.md: missing section '## Escalate'"
+expect 1 "agent sections out of order fail"     agent_swapped    "agents/qa-engineer.md: section '## Escalate' is out of order"
+expect 1 "agent without a purpose line fails"   agent_no_purpose "agents/qa-engineer.md: no purpose paragraph"
+expect 1 "a ### heading is not a section"       agent_h3_section "agents/qa-engineer.md: missing section '## Works with'"
+expect 1 "a heading must match exactly"         agent_trailing   "agents/qa-engineer.md: missing section '## Escalate'"
+expect 0 "extra agent sections are allowed"     agent_extra
 expect 0 "valid skill passes"                   skill_ok
 expect 1 "skill name must match folder name"    skill_wrong_name "skills/handoff/SKILL.md: name 'hand' does not match the folder name"
 expect 1 "skill without description fails"     skill_no_desc    "skills/handoff/SKILL.md: missing description"

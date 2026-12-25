@@ -203,3 +203,10 @@ One entry for each PR a session opens, newest at the end.
 - Tested: all 8 test files and `scripts/check.sh` pass. No new test: the PR changes only docs.
 - Learned: nothing new.
 - Failed: nothing.
+
+## 2026-12-26: agent sections (#43)
+
+- Done: added Works with and Escalate sections to all 11 agents, between How you work and Report back. Works with says what the agent owns, who it hands work to and which reviewer to ask for. Escalate lists the specific cases where it stops and reports. `scripts/check.sh` now requires a purpose paragraph before the first section and the six sections in order; other sections may sit between them. The README lists the sections under the agents' shared rules.
+- Learned: the request named purpose and when to use as sections too, but every agent already has both: the opening "You are the ..." paragraph and the frontmatter description. Headings for them would repeat that text, so the check requires the paragraph instead. Hand-offs name only agents that exist today; each new agent's PR updates the lines it changes, such as incidents moving from `infrastructure-engineer`.
+- Tested: the 6 new `tests/check_test.sh` cases were run before the check existed: the 5 that expect a failure failed, and the one for extra sections passed. After the change, all 8 test files and `scripts/check.sh` pass. Before the agents were updated, `scripts/check.sh` failed on all 11 agents with "missing section '## Works with'". Not tested: a live subagent run with the new sections; the frontmatter is unchanged, so loading is not affected.
+- Failed: the first version of the check printed quotes with `\x27` in awk, which macOS awk accepts but POSIX does not require, so it could break on Ubuntu's awk. It now passes the quote in as a variable.

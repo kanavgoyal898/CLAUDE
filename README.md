@@ -12,7 +12,7 @@ This repo is public on purpose, so others can read and copy the setup under the 
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
 | Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/` |
-| Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams |
+| Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams, each step with its owner |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
 | Testing | Test-first, unit / integration / system scope, deterministic tests |
@@ -99,17 +99,19 @@ ln -sfn "$REPO_DIR/agents" ~/.claude/agents
 
 To use one directly, name it: "use the qa-engineer agent to reproduce this bug". Claude also delegates on its own when a task matches an agent's description.
 
-## Skills, agents and hooks
+## Rules, workflows, hooks, skills and agents
 
-This repo extends Claude Code in three ways. Each kind of work goes to exactly one of them:
+This repo shapes Claude Code in five ways. Each piece of guidance or work goes to exactly one of them:
 
 | Kind | Use it for | Why this kind |
 | --- | --- | --- |
-| Hook, in `hooks/` | A rule a script can check from the event alone: the command text, the files, the repo state. No judgment, and it must hold every time | It runs on every matching event, whether or not Claude remembers the rule. It can block a tool call or add context |
+| Rule, in `CLAUDE.md` (and a repo's `AGENTS.md`) | What must be true, one line each: principles, limits, formats, what to ask first | Loads into every session, so it stays short. It says what, not how |
+| Workflow, in the Workflows section of `CLAUDE.md` | The order of steps for one kind of task, such as a new feature, a bug fix or a review | Names the owner of each step, so each step has one owner and one copy |
+| Hook, in `hooks/`, or permission rule, in `settings.json` | A rule a script or a command pattern can check from the event alone: the command text, the files, the repo state. No judgment, and it must hold every time | It runs on every matching event, whether or not Claude remembers the rule. It can block a tool call or add context |
 | Skill, in `skills/` | A procedure the main session runs, because it must ask the user, commit, push, open or merge a PR, or tag | Subagents cannot ask the user and never commit or push. A skill's full text loads only when it is used |
 | Agent, in `agents/` | Work done in isolation that returns a report: building, testing, reviewing, researching | Its own context, independent judgment and tool limits, such as reviewers that cannot edit |
 
-If a script can check it, it is a hook. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. An agent never runs these skills: the agents' rule to use only Anthropic's skills makes them skip the ones here, and each skill tells a subagent to stop and report. See [decision 0001](docs/decisions/0001-skills-agents-and-hooks.md).
+If it must always be true, it is a rule; if it is an order of steps across owners, it is a workflow. If a script can check it, it is a hook, or a permission rule when matching the command text is enough. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. An agent never runs these skills: the agents' rule to use only Anthropic's skills makes them skip the ones here, and each skill tells a subagent to stop and report. See [decision 0001](docs/decisions/0001-rules-workflows-hooks-skills-and-agents.md).
 
 | Skill | Does |
 | --- | --- |

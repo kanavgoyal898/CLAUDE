@@ -36,9 +36,11 @@ and use `<scratchpad>/claude-templates/templates`.
 
 ## 3. Copy without overwriting
 
-From the repo root:
+From the repo root, first note which template files the repo already has. Those are the
+user's: this skill never deletes, moves or edits them without asking.
 
 ```sh
+(cd "$T" && find . -type f) | while read -r f; do [ -e "$f" ] && echo "exists: $f"; done
 cp -Rn "$T"/. .
 [ -e gitignore ] && { [ -e .gitignore ] && echo "merge gitignore into .gitignore, then delete gitignore" || mv -n gitignore .gitignore; }
 ```
@@ -47,7 +49,8 @@ cp -Rn "$T"/. .
 for each skipped file tell the user what the template has that theirs lacks. Never replace their
 file; offer a merge instead.
 
-Remove what the project does not need, and say what you removed:
+Remove what the project does not need, but only files this run copied, never one on the
+"exists" list. Say what you removed:
 
 - No releases: `.github/workflows/release-please.yml`, `release-please-config.json`,
   `.release-please-manifest.json`. With releases: delete `CHANGELOG.md`, which release-please writes.
@@ -69,20 +72,32 @@ Replace every `<placeholder>` and HTML comment prompt with project facts from st
   example output.
 
 Keep the format guides in `.gitmessage`, `LOG.md`, `TASKS.md` and
-`docs/decisions/0000-template.md` as they are. Then: `git config commit.template .gitmessage`.
+`docs/decisions/0000-template.md` as they are.
 
 Verify: `grep -rnE '<[a-z][^>]*>|<!--' AGENTS.md SECURITY.md .github/workflows/ci.yml` finds no placeholder or prompt left,
 and the full check from `AGENTS.md` runs.
 
 ## 5. Git and the remote
 
-Never commit on `main`; the `guard-main.pl` hook blocks it, even before the first commit. So
-GitHub creates `main`, and the work goes on a branch.
+Never commit on `main`; the `guard-main.pl` hook blocks it, even before the first commit.
 
-Show the user these commands with the real values, and run them only after they approve. Run each
-one exactly as shown, never behind `env`, a variable or another wrapper: the ask rules in
+Show the user each command below with the real values, and run it only after they approve. Run
+each one exactly as shown, never behind `env`, a variable or another wrapper: the ask rules in
 `settings.json` match the command text, and a prefix gets past them. If `gh` fails to
 authenticate, stop and tell the user instead of working around it.
+
+Pick the case before running anything:
+
+```sh
+git rev-parse --git-dir 2>/dev/null && git remote get-url origin 2>/dev/null; git log -1 --oneline 2>/dev/null
+```
+
+- **It has a remote already.** Create nothing. `git switch -c chore/bootstrap` from the current
+  branch, then go to "Commit and open the PR". Offer the settings in `gh repo edit` below and
+  step 6 only if they are not set.
+- **It has commits but no remote.** Stop and ask the user how `main` should be created on
+  GitHub, for example by pushing their history to it once. This case has no safe default.
+- **It has no commits.** GitHub creates `main`, and the work goes on a branch:
 
 ```sh
 gh repo create <owner>/<name> --private --add-readme --description "<purpose>"
@@ -101,11 +116,10 @@ git symbolic-ref HEAD refs/heads/chore/bootstrap
 git reset -q          # index to origin/main; the working tree is left as it is
 ```
 
-If the folder already has commits, skip `--add-readme`, push the existing history to a branch,
-and ask the user how they want `main` created: this case has no safe default.
-
-Commit the files on `chore/bootstrap` (stage by name or with `git add -A` after checking
-`git status`), push with `git push -u origin chore/bootstrap`, and open the first PR. Add a `TASKS.md` item and a `LOG.md` entry for it.
+Commit and open the PR: run `git config commit.template .gitmessage`, check `git status`, stage
+by name or with `git add -A`, commit on `chore/bootstrap`, push with
+`git push -u origin chore/bootstrap`, and open the first PR. Add a `TASKS.md` item and a `LOG.md`
+entry for it.
 
 ## 6. Protect main
 

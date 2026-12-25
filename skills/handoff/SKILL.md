@@ -14,8 +14,12 @@ Main session only. A subagent that loads this skill stops and puts its state in 
 1. Commit every passing step on the feature branch first, so the handoff points to git, not to
    memory. Leave failing or half-done work uncommitted and say so in the file.
 2. Find the root: `git rev-parse --show-toplevel`. The file is `<root>/HANDOFF.md`.
-3. Keep it out of git. If `git check-ignore -q HANDOFF.md` fails, add `HANDOFF.md` to
-   `.git/info/exclude`, which is local and never committed. Do not edit `.gitignore` for this.
+3. Keep it out of git. If `git check-ignore -q HANDOFF.md` fails, add it to the repo's local
+   exclude file, which is never committed: `printf 'HANDOFF.md\n' >> .git/info/exclude` from
+   the root (in a worktree, use the path `git rev-parse --git-path info/exclude` prints).
+   Claude Code treats that file as sensitive, so the user is asked to approve the write. Do not
+   edit `.gitignore` for this. If the write is refused, say so to the user, and from then on
+   stage files by name, never with `git add -A` or `git add .`.
 4. Write the file with these sections, in this order. Facts only, with commands and paths the
    next session can run as they are:
 

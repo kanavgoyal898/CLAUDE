@@ -48,6 +48,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 
 - Check the capabilities available in the current session. Use relevant Anthropic-bundled skills, built-in subagents, and already-installed Anthropic plugin skills or agents when the task fits; follow their instructions.
 - Hand role-specific work to the matching agent in `~/.claude/agents`: product manager, architect, frontend, backend, database, AI/ML and infrastructure engineers, researcher, QA, code reviewer, security engineer. They return reports; git, PRs and questions for me stay in the main session.
+- Hooks enforce rules a script can check; skills in `~/.claude/skills` hold the step-by-step procedures the main session runs; agents do isolated work and report. Where a rule here names a skill, follow that skill for the steps.
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
 - Don't install plugins or skills, or change their configuration, unless asked.
@@ -149,7 +150,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - Keep a task list and commit at each passing step, so work can resume from git.
 - Use subagents for broad searches to keep the main context small.
-- When context runs low or I ask for a handoff, write `HANDOFF.md` at the repo root. Include the goal, what's done (with PR numbers), what's next, open decisions and gotchas. Never commit it. The next session reads it, finishes the work, then deletes it.
+- When context runs low or I ask for a handoff, write `HANDOFF.md` at the repo root with the `handoff` skill. Never commit it. The next session reads it, finishes the work, then deletes it.
 - After a usage-limit reset, continue where you stopped without redoing finished work.
 
 ## Environment

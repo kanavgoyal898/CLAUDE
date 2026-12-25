@@ -196,3 +196,10 @@ One entry for each PR a session opens, newest at the end.
 - Learned: the `engineering` plugin had been removed on claude.ai, but its synced copy stayed in `~/.claude/plugins/synced/`, where the sync manifest listed it under `staleDirs`; sessions still loaded its skills until that folder was moved to the Trash.
 - Tested: all 8 test files and `scripts/check.sh` pass. No new test: the PR changes only docs.
 - Failed: nothing.
+
+## 2026-12-26: drop two backlog items (#42)
+
+- Done: removed two open items from `TASKS.md` at the user's request: the skills inventory SessionStart hook with a committed `skills.json`, and the later evaluation framework and `eval` skill. Decision record 0002 still says evaluations were left out; it is not edited, because it records the decision as it was made.
+- Tested: all 8 test files and `scripts/check.sh` pass. No new test: the PR changes only docs.
+- Learned: nothing new.
+- Failed: nothing.

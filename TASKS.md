@@ -17,7 +17,6 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Ask-first permission rules for force pushes, repo changes, releases and publishing (#20)
 - [x] Subagents for product, architecture, engineering roles, research, QA, review and security (#21)
 - [x] Fix the delete-push ask rule, which never matched (#22)
-- [ ] Skills inventory: a SessionStart hook that compares installed skills (skills tool lock file, `~/.claude/skills`, plugin manifests) with a committed `skills.json`, offers a PR for new Anthropic skills and warns about third-party ones. Open: whether to list skills synced from claude.ai, and whether to warn or block on a third-party skill
 - [x] Skills folder, skill check, `handoff` skill and SessionStart hook; owners in each workflow step; decision record on rules, workflows, hooks, skills and agents (#27)
 - [x] `bootstrap` skill: new repo from templates, private remote, CI, Dependabot, branch protection, squash-only merges and branch auto-delete (#29)
 - [x] `scope` skill, replacing the `product-manager` agent (#30)
@@ -65,4 +64,3 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] `scripts/install.sh` and `scripts/uninstall.sh`: dry run by default, backups, tested with a temp `HOME`
 - [ ] Split the README into `docs/` pages for hooks, agents, skills, install, knowledge and security; documentation standards
 - [ ] Final audit by `maintenance-engineer` and `documentation-engineer`, and a full test run
-- [ ] Later: evaluation framework and `eval` skill, left out for now (decision 0002)

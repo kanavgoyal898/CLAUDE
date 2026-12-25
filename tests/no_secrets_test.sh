@@ -108,6 +108,8 @@ fresh c7;  expect 0 "a token outside a commit runs"             "echo $github; g
 fresh c8;  printf '.env\n' > "$repo/.gitignore"; git_q -C "$repo" add .gitignore; git_q -C "$repo" commit -q -m ignore
            printf 'X=1\n' > "$repo/.env"
            expect 0 "an ignored .env with add -A runs"          "git add -A && git commit -m ok"
+fresh s1;  stage .env 'API_KEY=abc'
+           expect 2 "a cd inside ( ) does not skip the scan"    "(cd $tmp && ls); git commit -m ok"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

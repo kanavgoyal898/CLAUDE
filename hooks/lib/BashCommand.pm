@@ -36,8 +36,19 @@ sub commands {
     my $prev_dir = $dir;
     my %vars;
     my @out;
+    # A ( or $( runs in a subshell, so a cd or an assignment in it ends at its ). The ) after
+    # a case pattern closes nothing, so closes are ignored between case and esac.
+    my @saved;
+    my $in_case = 0;
     for my $seg (segments($command)) {
+        if ($seg->{open}) { push @saved, [$dir, $prev_dir, {%vars}]; next }
+        if ($seg->{close}) {
+            if (!$in_case && @saved) { my $v; ($dir, $prev_dir, $v) = @{ pop @saved }; %vars = %$v }
+            next;
+        }
         my @w = @{ $seg->{words} };
+        $in_case++ if $w[0] eq 'case';
+        $in_case-- if $w[0] eq 'esac' && $in_case;
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
             $vars{$1} = $2;
             shift @w;
@@ -116,6 +127,7 @@ sub segments {
             my $end = arith_end($s, $i);
             $arith_end = $end if defined $end && $end > $arith_end;
             $finish_segment->();
+            push @segments, { open => 1 }, { open => 1 };
             $i += 2;
         } elsif ($i >= $arith_end && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
             push @heredocs, [$2, $cur];                  # the body starts after this line
@@ -135,6 +147,8 @@ sub segments {
             @heredocs = ();
         } elsif ($c =~ /[;&|()]/) {
             $finish_segment->();
+            push @segments, { open => 1 } if $c eq '(';
+            push @segments, { close => 1 } if $c eq ')';
             $i++;
         } elsif ($c =~ /\s/) {
             $finish_word->();

@@ -90,6 +90,15 @@ expect 2 "a heredoc after an unterminated one is skipped" on-main $'echo $(( $(e
 expect 2 "a heredoc after let x=1<<2 is skipped"          on-main $'let x=1<<2; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
 expect 2 'a heredoc after $[1<<2] is skipped'             on-main $'echo $[1<<2]; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
 expect 2 "quoted parens do not stretch arithmetic"     on-main $'(( $(echo \'((\' >/dev/null; echo 1) )); cat <<EOF; echo "))"\nit\'s\nEOF\ngit commit -m x'
+# Review finding: a cd or an assignment inside ( ) or $( ) ends with the subshell.
+expect 2 "a cd inside ( ) does not leak out"            on-main    "(cd $tmp/not-a-repo && ls); git commit -m x"
+expect 2 "a cd into a branch inside ( ) does not leak"  on-main    "(cd $tmp/on-feature); git commit -m x"
+expect 2 'a cd inside $( ) does not leak out'           on-main    "echo \$(cd $tmp/on-feature); git commit -m x"
+expect 2 "a variable set inside ( ) does not leak out"  on-main    "(R=$tmp/on-feature); cd \"\$R\" && git commit -m x"
+expect 2 "a case pattern ) does not end a subshell"     on-feature "(cd $tmp/on-main && case x in x) true;; esac; git commit -m x)"
+expect 2 "a case pattern ) keeps the cd before it"      on-feature "cd $tmp/on-main && case x in x) git commit -m x;; esac"
+expect 0 "a cd inside ( ) applies inside it"            on-main    "(cd $tmp/on-feature && git commit -m x)"
+expect 0 "a cd after ( ) still applies"                 on-main    "(ls); cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

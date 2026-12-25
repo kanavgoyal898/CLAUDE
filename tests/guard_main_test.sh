@@ -16,6 +16,7 @@ make_repo on-main main
 make_repo on-master master
 make_repo on-feature main && git -C "$tmp/on-feature" switch -q -c feat/x
 make_repo detached main && git -C "$tmp/detached" switch -q --detach
+make_repo on-tracks main && git -C "$tmp/on-tracks" switch -q -c feat/t && git -C "$tmp/on-tracks" config branch.feat/t.remote . && git -C "$tmp/on-tracks" config branch.feat/t.merge refs/heads/main && git -C "$tmp/on-tracks" config push.default upstream
 mkdir "$tmp/not-a-repo"
 
 # Encode the hook input with Perl, so quotes and newlines in commands stay valid JSON.
@@ -46,6 +47,30 @@ expect 2 "git -C into a repo on main is blocked"     not-a-repo "git -C $tmp/on-
 expect 2 "cd into a repo on main is blocked"         not-a-repo "cd $tmp/on-main && git commit -m x"
 expect 2 "a later part of a chain is checked"        on-main    'git add -A && git commit -m x'
 expect 2 "an env prefix does not hide git"           on-main    'GIT_EDITOR=true git commit'
+# Review findings on #15: quoting, wrappers, @, push targets, cd -, git options, variables.
+expect 2 "a multi-line commit message is blocked"      on-main    $'git commit -m "feat: x\n\nbody"'
+expect 2 "a heredoc commit message is blocked"         on-main    $'git commit -m "$(cat <<\'EOF\'\nfeat: x\nEOF\n)"'
+expect 2 "a top-level heredoc message is blocked"      on-main    $'git commit -F - <<\'EOF\'\nfix: don\'t; break\nEOF'
+expect 2 "a ; in the message is blocked"               on-main    'git commit -m "fix: a; b"'
+expect 2 "&& and | in the message are blocked"         on-main    'git commit -m "a && b | c"'
+expect 2 "a subshell is blocked"                       on-main    '(git commit -m x)'
+expect 2 "a brace group is blocked"                    on-main    '{ git commit -m x; }'
+expect 2 "exec git is blocked"                         on-main    'exec git commit -m x'
+expect 2 "command git is blocked"                      on-main    'command git commit -m x'
+expect 2 "env git is blocked"                          on-main    'env GIT_EDITOR=true git commit'
+expect 2 "a full path to git is blocked"               on-main    '/usr/bin/git commit -m x'
+expect 2 "push @ on main is blocked"                   on-main    'git push origin @'
+expect 2 "push to an upstream of main is blocked"      on-tracks  'git push'
+expect 2 "cd - back into a repo on main is blocked"    on-main    'cd /tmp && cd - && git commit -m x'
+expect 2 "git -C<path> into main is blocked"           not-a-repo "git -C$tmp/on-main commit -m x"
+expect 2 "--git-dir into main is blocked"              on-feature "git --git-dir=$tmp/on-main/.git commit -m x"
+expect 2 "--git-dir with a space is blocked"           on-feature "git --git-dir $tmp/on-main/.git commit -m x"
+expect 2 "--config-env does not hide the command"      not-a-repo "git --config-env foo.bar=X -C $tmp/on-main commit -m x"
+expect 2 "a variable set earlier is followed"          not-a-repo "R=$tmp/on-main; cd \"\$R\" && git commit -m x"
+expect 2 "an unknown repo path is blocked"             not-a-repo 'cd "$(mktemp -d)" && git commit -m x'
+expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
+expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
+expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'
 expect 0 "commit on a feature branch runs"           on-feature 'git commit -m x'
 expect 0 "push a feature branch runs"                on-feature 'git push -u origin feat/x'
 expect 0 "push a branch named like main runs"        on-feature 'git push origin main-docs'

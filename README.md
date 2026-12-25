@@ -45,7 +45,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 - `git commit` while the repo is on `main` or `master`
 - `git push` that would update `main` or `master`, including `HEAD:main`, `+x:main` and `--mirror`
 
-It follows `cd <dir>` and `git -C <dir>`, so it checks the repo the command acts on. When it blocks, Claude sees why and is told to create a feature branch. It needs only Perl, which macOS and Linux include.
+It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. It reads quotes and heredocs, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch. It needs only Perl, which macOS and Linux include.
 
 To turn it on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 

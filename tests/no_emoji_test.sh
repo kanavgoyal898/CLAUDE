@@ -72,6 +72,10 @@ fresh r4;  printf '++ counter %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add
 fresh r5;  expect 2 "an emoji in gh pr merge is blocked"       "gh pr merge 17 --squash --body \"done $rocket\""
 fresh r6;  printf 'done %s\n' "$rocket" > "$tmp/body.md"
            expect 2 "an emoji in a gh --body-file is blocked"  "gh pr create --title x --body-file $tmp/body.md"
+fresh r6b; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a relative --body-file is checked"        "gh pr create --title x --body-file body.md"
+           expect 2 "a relative --body-file in an unknown folder blocks" "case a in a) :;; esac; gh pr create --title x --body-file body.md"
+fresh r6c; expect 0 "an unknown folder does not block plain gh text" "case a in a) :;; esac; gh pr comment 1 --body ok"
 fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
 fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
            git -C "$repo" config diff.relative true

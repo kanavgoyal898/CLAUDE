@@ -17,6 +17,9 @@ my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-
 
 # A variable value that expand() cannot resolve, so a path built from it is unknown.
 use constant UNKNOWN_VALUE => '$(unknown)';
+# The most subshells open at once that the parser follows; past it the folder is unknown, so a
+# deeply nested command stays fast and still fails closed.
+use constant MAX_OPEN_SUBSHELLS => 64;
 
 # The Bash command and its folder from the hook input on stdin, or nothing for any other
 # input. Unreadable input must never block every command.
@@ -46,9 +49,15 @@ sub commands {
     my $prev_dir = $dir;
     my %vars;
     my (@saved, @out);
+    my $too_deep = 0;                                   # opens past MAX_OPEN_SUBSHELLS
     for my $seg (segments($command)) {
-        if ($seg->{open}) { push @saved, [$dir, $prev_dir, {%vars}]; next }
+        if ($seg->{open}) {
+            if (@saved >= MAX_OPEN_SUBSHELLS) { ($dir, $prev_dir) = (undef, undef); $too_deep++; next }
+            push @saved, [$dir, $prev_dir, {%vars}];
+            next;
+        }
         if ($seg->{close}) {
+            if ($too_deep) { $too_deep--; next }
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
             for my $snap (@open) {
                 my ($sdir, $sprev, $svars) = @$snap;

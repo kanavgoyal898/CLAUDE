@@ -126,6 +126,11 @@ expect 0 "an absolute cd after a subshell cd runs"      on-main    "(cd $tmp/not
 expect 0 "git -C an absolute path after a subshell runs" on-main   "(cd $tmp/not-a-repo); git -C $tmp/on-feature commit -m x"
 expect 2 "an absolute cd into main after a subshell is blocked" on-feature "(cd $tmp/not-a-repo); cd $tmp/on-main && git commit -m x"
 expect 2 "a case ) in a subshell does not let a cd leak" on-feature "cd /on-main; (case x in x) :;; esac; cd /on-feature); git commit -m x"
+deep=''; for i in $(seq 1 300); do deep+="( x$i=1; "; done; for i in $(seq 1 300); do deep+=") "; done
+start=$SECONDS
+expect 2 "300 nested subshells still block"           on-feature "${deep}; git commit -m x"
+if [ $((SECONDS - start)) -le 5 ]; then echo "ok   300 nested subshells take under 5 s"
+else echo "FAIL 300 nested subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

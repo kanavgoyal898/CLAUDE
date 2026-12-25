@@ -99,7 +99,12 @@ sub scan_gh {
         elsif ($w[$j] =~ /^--body-file=(.*)$/s)         { $file = $1 }
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
-        else { scan_file($s, $file, $cmd, "the body file $file") }
+        else {
+            # A relative file in an unknown folder cannot be found, so fail closed.
+            $s->{on}{unknown}->("gh $w[1] $w[2]")
+                if !defined $cmd->{dir} && !defined BashCommand::resolve(undef, $file, $cmd->{vars});
+            scan_file($s, $file, $cmd, "the body file $file");
+        }
     }
 }
 

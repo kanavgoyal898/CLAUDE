@@ -9,8 +9,9 @@ Put one known, tested commit into an environment, prove it works there, and keep
 
 Main session only. A subagent that loads this skill stops and reports.
 
-A deploy is on the "Ask me first" list: nothing in this skill runs against an environment until
-the user approves the plan in step 3. Never deploy a branch other than the default one, a dirty
+A deploy changes a shared environment, so nothing in this skill runs against one until the user
+approves the plan in step 3. That approval is the gate: no hook or ask rule stops a deploy
+command yet. Never deploy a branch other than the default one, a dirty
 tree, or a commit whose CI is red or pending. Never put a secret in a command, a log or the plan.
 
 ## 1. Find how the repo deploys
@@ -28,6 +29,9 @@ Read `AGENTS.md`, `README.md`, the runbooks, `docs/`, the CI and CD workflows in
 
 If the repo does not say how it deploys, stop and ask. Do not guess a deploy command.
 
+If a workflow already deploys on a push to the default branch or on a tag, do not deploy by hand
+as well: the plan in step 3 is to merge or tag, then watch that run and its environment (step 4).
+
 ## 2. Check the commit
 
 ```sh
@@ -35,7 +39,10 @@ git switch <default-branch> && git pull --ff-only && git status --porcelain   # 
 gh run list --commit "$(git rev-parse HEAD)" --json workflowName,status,conclusion
 ```
 
-Every workflow run on HEAD must be `completed` with `success`. If HEAD has no runs, stop and ask.
+Every workflow run on HEAD, other than the deploy workflow itself, must be `completed` with
+`success`, `skipped` or `neutral`. If HEAD has no runs, stop and ask. Note HEAD's full SHA, or the
+build artifact made from it: the plan pins it, and every environment gets that same one, even if
+the default branch moves.
 List the commits since the last deploy, when the tool shows which version runs now, and flag any
 migration, config or secret change among them.
 
@@ -43,7 +50,7 @@ migration, config or secret change among them.
 
 Show the user, before anything runs:
 
-1. **What:** the commit and its short subject, the environment, and the commits since the last
+1. **What:** the pinned commit SHA or artifact and its short subject, the environment, and the commits since the last
    deploy.
 2. **Commands:** each one exactly as it will run, in order. Run the dry run, diff or plan first
    when the tool has one, and show its output.
@@ -57,15 +64,24 @@ again before production.
 
 ## 4. Deploy and watch
 
-- Run the approved commands, one at a time, as shown. Stop at the first error and report it.
+- Run the approved commands, one at a time, as shown. Stop at the first error. If an earlier
+  command already changed the environment, such as a migration that ran, run the health checks
+  and offer the planned rollback at once, with what it can and cannot undo.
 - Run each health check, and watch the signals for the time the plan names. Report the values
   against the healthy ones.
 - If a rollback signal fires, tell the user the signal and its value, and roll back with the
   planned command at once unless they said to wait. Then check the signals again.
+
+## Roll back on its own
+
+When the user asks to roll back, the target is the version that ran before, not HEAD. Find the
+running version and the previous good one from the deploy tool or its history. Show the plan as
+in step 3, with the rollback command and anything it cannot undo, such as a migration. Go on
+after approval, then run the health checks as in step 4.
 
 ## 5. Report
 
 Lead with the result: what runs where now, healthy or rolled back. Then give the commit, the
 commands run and their result, each health signal with its value, anything that could not be
 checked, and the follow-ups, such as a migration to clean up or a runbook to fix. For an outage
-that started with the deploy, go on with the `incident` skill.
+that started with the deploy, hand the diagnosis to `site-reliability-engineer`.

@@ -12,31 +12,31 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added `.gitmessage`, `.gitignore`, `.gitattributes`, `.env.example`, `dependabot.yml`, and CI and release-please workflows to `templates/`. This repo got its own `dependabot.yml` and `.gitignore`.
 - Learned: release-please-action is at v5.0.4, but its README still shows v4. With no inputs, it reads `release-please-config.json` and `.release-please-manifest.json`. A full `cp -Rn templates/.` into a fresh repo tracks all 21 files and ignores `.env` and `HANDOFF.md`. A `.gitignore` inside `templates/` is live for this repo, so it is stored as `gitignore`. Dependabot needs `/templates` listed to update the template workflows.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: More detailed PR and issue templates (#13)
 
 - Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
 - Learned: issue forms reject duplicate field ids. I checked for them by hand with `ruby -ryaml`; no repo check does it.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Point CLAUDE.md to templates (#14)
 
 - Done: CLAUDE.md now tells Claude to start new repo files from `templates/`: the local clone found with `realpath ~/.claude/CLAUDE.md` when it holds `templates/AGENTS.md`, otherwise a shallow clone from GitHub.
 - Learned: `readlink` with no flags breaks on missing, relative and chained links, and an empty result turns into `./templates`. `realpath` plus a check for `AGENTS.md` handled all five cases tested: no link, a plain file, absolute, relative and chained links. The symlink was not installed when this PR merged. It was installed right after, so Claude now uses the local folder.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Guard hook and branch protection (#15)
 
 - Done: added `hooks/guard-main.pl`, a PreToolUse hook that blocks `git commit` on main or master and `git push` to them, with 51 tests in CI. Turned on branch protection for `main`: a PR and both `check` jobs are required, admins included, with 0 approvals, linear history, and no force pushes or deletion. Corrected the #14 log entry about the symlink.
 - Learned: the first version split the command before parsing quotes, so commit messages with newlines, heredocs or `;` slipped past it; review found this and eight more gaps. The hook now splits only outside quotes, skips heredoc bodies, looks past wrappers such as `(`, `exec` and `env`, and blocks when it cannot tell which repo a commit runs in. Exit code 2 blocks the call and shows stderr to Claude.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Documentation issue form (#16)
 
 - Done: added `documentation.yml` with pre-submit checks, location, a kind-of-problem dropdown, what is wrong, a suggested fix and context. It uses the `documentation` label, which already exists.
 - Learned: nothing new.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Emoji check hook (#17)
 
@@ -79,13 +79,13 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added one line to "Claude Code skills and agents" in `CLAUDE.md` that hands role-specific work to the 11 agents, and keeps git, PRs and questions in the main session. The README table row says so too.
 - Learned: the existing line covers only Anthropic's agents and plugins, so sessions had no reason to pick the user's own agents.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Public repo note
 
 - Done: the README now says this repo is public on purpose, as the exception to the private-remote rule in `CLAUDE.md`.
 - Learned: on a free GitHub plan, a private repo loses branch protection and private vulnerability reporting, and macOS CI minutes count about 10 times; this repo uses all three.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: Agent skill rules
 
@@ -103,7 +103,7 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added "What's in this repo" near the top of the README. It defines a hook, a skill, an agent and a template, then lists all 6 hooks and the 2 shared modules, the 1 skill and the 6 planned ones, the 11 agents and all 22 template files, and links to each detail section.
 - Learned: GitHub gives a repeated heading the anchor `#name-1`, so subsections named "Hooks" or "Templates" would have taken the `#hooks` and `#templates` links from the detail sections. They are named "Hook list" and so on.
-- Failed: nothing.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.
 
 ## 2026-12-25: bootstrap skill (#29)
 
@@ -111,3 +111,10 @@ One entry for each PR a session opens, newest at the end.
 - Learned: `guard-main.pl` blocks a commit on an unborn `main` too, so a new repo cannot start with a local commit on `main`. The skill lets `gh repo create --add-readme` make `main`, then points a `--no-track` branch at `origin/main` with a mixed reset, which keeps every local file; tested against a local bare repo with a user README and `.gitignore`, both kept. `~/.config/gh/hosts.yml` sets `git_protocol: ssh` for github.com, which wins over the global `https`, so the skill sets the HTTPS remote URL itself. On a free plan GitHub refuses branch protection for private repos, and private vulnerability reporting is for public repos only.
 - Tested: two fresh headless runs on an empty folder, with an invalid `GH_TOKEN` so nothing could reach GitHub. Both triggered the skill unnamed, filled `AGENTS.md` and CI with real facts, removed the release files, and stopped for approval before `gh repo create`. Not tested: steps 5 and 6 against real GitHub.
 - Failed: the first run routed `gh` through `env -u GH_TOKEN` to get past the bad token, and proposed `gh repo create` the same way, which the ask rules do not match; it also wrote 40 lines of app code so CI could pass. The skill now says to run each command plain, to stop when `gh` cannot authenticate, and to write no application code. The second run did all three. `/code-review` then found four gaps: `git config commit.template` ran before `git init`; the removal list could delete a user's own `CHANGELOG.md` or `.env.example` that `cp -n` had skipped; a repo with a remote got a new GitHub repo anyway; and the case of local commits came after the commands that assume none. The skill now lists existing files before copying and removes only what it copied, picks the case (remote, commits, empty) before any command, and sets the commit template after `git init`.
+
+## 2026-12-25: scope skill replaces the product-manager agent (#30)
+
+- Done: added `skills/scope`, which reads the repo, asks the user to choose between readings and to answer only what the files do not, writes the scope (recommendation, problem, in, out, risks, `step -> verify: check` acceptance checks, ranked PR split with owners, open questions), and adds the PRs to `TASKS.md` on the first PR's branch after the user agrees. It also answers "What's next?". Removed `agents/product-manager.md`; `CLAUDE.md`, the README tables, the agent count and the workflow diagram now point to the skill.
+- Learned: the agent also wrote status updates and specs for other people; the bundled `doc-coauthoring` and `internal-comms` skills cover that, so `scope` leaves it out.
+- Tested: two fresh headless runs on a local clone of this repo. "I want some kind of dashboard for the hooks" got three readings with tradeoffs and a recommendation, and a request to choose before any scope. "What's next?" got four ranked options, unfinished work first, and a request to choose. Neither run changed a file. Not tested: the step that writes `TASKS.md` after agreement, because a headless run cannot answer.
+- Failed: `/code-review` found that the skill wrote `TASKS.md` "on the first PR's branch" without creating it, while scoping usually runs on `main`. It now creates that branch first.

@@ -57,7 +57,11 @@ sub commands {
             next;
         }
         if ($seg->{close}) {
-            if ($too_deep) { $too_deep--; next }
+            if ($too_deep) {                            # not compared, so nothing set inside is known
+                $too_deep--;
+                $vars{$_} = UNKNOWN_VALUE for keys %vars;
+                next;
+            }
             my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
             for my $snap (@open) {
                 my ($sdir, $sprev, $svars) = @$snap;
@@ -95,10 +99,16 @@ sub commands {
     return @out;
 }
 
-# True when a path uses a variable that the subshell rule made unknown.
+# True when a path uses a variable that the subshell rule made unknown, directly or through
+# other variables, as in G=$F; assignments are stored unexpanded.
 sub depends_on_unknown {
-    my ($path, $vars) = @_;
-    while ($path =~ /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g) { return 1 if ($vars->{$1} // '') eq UNKNOWN_VALUE }
+    my ($path, $vars, $seen) = @_;
+    $seen //= {};
+    while ($path =~ /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g) {
+        my $name = $1;
+        next if $seen->{$name}++ || !defined $vars->{$name};
+        return 1 if $vars->{$name} eq UNKNOWN_VALUE || depends_on_unknown($vars->{$name}, $vars, $seen);
+    }
     return 0;
 }
 

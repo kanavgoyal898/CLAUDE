@@ -80,6 +80,8 @@ fresh r6d; printf 'done %s\n' "$rocket" > "$repo/body.md"
            expect 2 "a --body-file from an unknown variable blocks" "F=$repo/body.md; (F=x); gh pr create --title x --body-file \$F"
 fresh r6e; printf 'fix: x %s\n' "$rocket" > "$repo/msg.txt"
            expect 2 "a commit -F from an unknown variable blocks" "F=$repo/msg.txt; (F=x); git commit --allow-empty -F \$F"
+fresh r6f; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a variable that points to an unknown one blocks" "F=$repo/body.md; (F=x); G=\$F; gh pr create --title x --body-file \$G"
 fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
 fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
            git -C "$repo" config diff.relative true

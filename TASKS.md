@@ -17,3 +17,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Ask-first permission rules for force pushes, repo changes, releases and publishing (#20)
 - [x] Subagents for product, architecture, engineering roles, research, QA, review and security (#21)
 - [x] Fix the delete-push ask rule, which never matched (#22)
+- [ ] Skills inventory: a SessionStart hook that compares installed skills (skills tool lock file, `~/.claude/skills`, plugin manifests) with a committed `skills.json`, offers a PR for new Anthropic skills and warns about third-party ones. Open: whether to list skills synced from claude.ai, and whether to warn or block on a third-party skill

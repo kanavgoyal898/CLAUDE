@@ -1,6 +1,6 @@
 ---
 name: pr
-description: Open a pull request the user's way - check the branch and the full check, update TASKS.md, LOG.md, CHANGELOG.md and the docs in the same PR, write a conventional title and a body with Summary, Why, How it was tested and Known limits from real results, then push, open it, confirm its number and watch CI. Use whenever the work on a branch is ready for review, or the user says open a PR, create a pull request, send it for review or push this up, even if they do not say "pr".
+description: Open a pull request the user's way - check the branch and the full check, update TASKS.md, LOG.md, CHANGELOG.md and the docs in the same PR, write a conventional title and a body with Summary, Why, How it was tested and Known limits from real results, then push, open it, confirm its number and watch CI. Use whenever the work on a branch is ready for review, or the user says open a PR, create a pull request, send it for review or push this up, even if they do not say "pr". For a repo the user does not own, use the contribute skill instead.
 ---
 
 # PR

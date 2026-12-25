@@ -113,6 +113,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Unit tests cover pure logic. Integration tests cover each boundary (filesystem, HTTP, database, processes). System tests run the main flows through the real CLI, API or UI.
 - Tests are deterministic: no real clock, randomness, network or paid API. Inject fakes and use temp directories, never my real data.
 - Never skip, loosen or delete a failing test to get a green run.
+- Keep tests realistic: the inputs real users, real data and real tools produce, the failures seen in practice, and review findings. Don't chase contrived edge cases; name them as known limits instead.
 
 ## Code design
 

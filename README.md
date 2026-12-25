@@ -382,6 +382,8 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
+The hook tests use commands Claude Code actually runs, such as chained `cd` and `git commit`, heredoc messages and `gh` bodies, plus each real bypass a review found. They do not try to cover every Bash construct: the hooks read Bash as text, so a command built to fool them can get past, and branch protection, CI and secret scanning stay the backstops.
+
 CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh

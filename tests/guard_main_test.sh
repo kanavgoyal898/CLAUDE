@@ -134,6 +134,43 @@ else echo "FAIL 300 nested subshells took $((SECONDS - start)) s"; failures=$((f
 opens=''; closes=''; for i in $(seq 1 64); do opens+="( "; closes+=") "; done
 expect 2 "an absolute cd past the cap stays unknown"   on-feature "${opens}cd $tmp/on-main; ( cd $tmp/on-feature ); git commit -m x ${closes}"
 expect 2 "a variable set past the cap does not leak"    on-feature "X=$tmp/on-main; ${opens}(X=$tmp/on-feature); cd \$X; git commit -m x ${closes}"
+# Each part of a pipeline and each & job runs in a subshell, so a cd there does not carry over.
+expect 2 "a cd in the first part of a pipeline does not leak"  on-main    "cd $tmp/on-feature | true; git commit -m x"
+expect 2 "a cd in the last part of a pipeline does not leak"   on-main    "true | cd $tmp/on-feature; git commit -m x"
+expect 2 "a cd in a |& pipeline does not leak"                 on-main    "cd $tmp/on-feature |& true; git commit -m x"
+expect 2 "a cd in a pipeline does not reach its next part"     on-main    "cd $tmp/on-feature | git commit -m x"
+expect 2 "a cd in an & job does not leak"                      on-main    "cd $tmp/on-feature & git commit -m x"
+expect 2 "a cd earlier in an & list does not leak"             on-main    "cd $tmp/on-feature && ls & git commit -m x"
+expect 2 "a variable set in a pipeline does not leak"          on-main    "R=$tmp/on-feature | true; cd \$R; git commit -m x"
+expect 0 "a cd before && still applies"                        on-main    "cd $tmp/on-feature && git commit -m x | cat"
+expect 0 "a pipeline without a cd changes nothing"             on-feature "ls | wc -l; git commit -m x"
+expect 0 "a background job without a cd changes nothing"       on-feature "sleep 0 & git commit -m x"
+expect 0 "|| is not a pipeline"                                on-main    "cd $tmp/on-feature || exit 1; git commit -m x"
+expect 0 ">&2 is a redirect, not a job"                        on-main    "cd $tmp/on-feature && echo hi >&2; git commit -m x"
+expect 0 "2>&1 is a redirect, not a job"                       on-main    "cd $tmp/on-feature 2>&1; git commit -m x"
+expect 0 ">| is a redirect, not a pipe"                        on-main    "cd $tmp/on-feature >|/dev/null; git commit -m x"
+expect 0 "&> is a redirect, not a job"                         on-main    "cd $tmp/on-feature &>/dev/null; git commit -m x"
+# Review findings on #47: a quoted > is not a redirect, a newline after | continues the
+# pipeline, and a group or loop that is piped or sent to the background is a subshell.
+expect 2 "a quoted > before | does not hide a command"     on-main    "echo '>'| git commit -m x"
+expect 2 "a quoted > before & does not hide a command"     on-main    'echo ">"& git commit -m x'
+expect 2 "an escaped > before & does not hide a command"   on-main    'echo \>& git commit -m x'
+expect 2 "a quoted < before & does not hide a command"     on-main    "echo '<'& git commit -m x"
+expect 2 "a quoted > before & does not hide a cd"          on-feature "echo '>'& cd $tmp/on-main; git commit -m x"
+expect 2 "a newline after | continues the pipeline"        on-main    "true |"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
+expect 2 "a newline after && continues the list"           on-main    "cd $tmp/on-feature &&"$'\n'"ls & git commit -m x"
+expect 2 "a cd in a piped { } group does not leak"         on-main    "{ cd $tmp/on-feature; } | true; git commit -m x"
+expect 2 "a cd in a background loop does not leak"         on-main    "while false; do cd $tmp/on-feature; done & git commit -m x"
+expect 2 "a cd in a piped if does not leak"                on-main    "if true; then cd $tmp/on-feature; fi | cat; git commit -m x"
+expect 2 "a cd in a nested piped group does not leak"      on-main    "while true; do if true; then cd $tmp/on-feature; fi; done | cat; git commit -m x"
+expect 2 "a group after then is counted"                   on-main    "if a; then { cd $tmp/on-feature; }; fi | cat; git commit -m x"
+expect 2 "a group after time is counted"                   on-main    "time { cd $tmp/on-feature; } | true; git commit -m x"
+expect 2 "a piped group inside a group does not leak"      on-feature "{ cd $tmp/on-main; { cd $tmp/on-feature; cd $tmp/on-feature; } | true; git commit -m x; }"
+expect 2 "a comment after | still continues the pipeline"  on-main    "true | # note"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
+expect 2 "the last part of a pipeline into a group is a subshell" on-main "true | { cd $tmp/on-feature; }; git commit -m x"
+expect 2 "a loop closed with a redirect still counts as one part" on-main "while read l; do cd $tmp/on-feature; done</dev/null | cat; git commit -m x"
+expect 0 "a cd in a { } group still applies"               on-main    "{ cd $tmp/on-feature; }; git commit -m x"
+expect 0 "a cd in an if still applies"                     on-main    "if true; then cd $tmp/on-feature; fi; git commit -m x"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

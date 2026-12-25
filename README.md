@@ -38,6 +38,17 @@ ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 
 If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
+## Templates
+
+`templates/` holds starter files for new repos. Its layout mirrors a repo root, so copy what you need with `cp -R templates/. /path/to/repo` and fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
+
+| File | Purpose |
+| --- | --- |
+| `.github/pull_request_template.md` | PR body: Summary, Why, How it was tested, Known limits |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Bug form: what happened, expected, steps, version, environment, logs |
+| `.github/ISSUE_TEMPLATE/feature_request.yml` | Feature form: problem, proposal, alternatives, out of scope |
+| `.github/ISSUE_TEMPLATE/config.yml` | Turns off blank issues, so every issue starts from a form |
+
 ## Editing
 
 - Keep `CLAUDE.md` under 200 lines, because the whole file loads into every session.

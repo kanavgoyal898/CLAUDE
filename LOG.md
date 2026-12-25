@@ -37,3 +37,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `documentation.yml` with pre-submit checks, location, a kind-of-problem dropdown, what is wrong, a suggested fix and context. It uses the `documentation` label, which already exists.
 - Learned: nothing new.
 - Failed: nothing.
+
+## 2026-12-25: Emoji check hook (#17)
+
+- Done: added `hooks/no-emoji.pl`, which checks commit messages, added lines and `gh pr` or `gh issue` text for emoji, with 22 tests in CI. Moved the command parsing out of `guard-main.pl` into `hooks/lib/BashCommand.pm`, shared by both hooks; the 51 guard tests pass before and after.
+- Learned: a hook runs before the command, so in `git add -A && git commit` nothing is staged yet. The hook looks at unstaged and untracked changes too when the same command stages files or the commit uses `-a`.
+- Failed: nothing.

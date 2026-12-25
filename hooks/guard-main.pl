@@ -7,185 +7,46 @@
 # a script that runs git inside can get past it. Branch protection on GitHub is the backstop.
 use strict;
 use warnings;
-use JSON::PP qw(decode_json);
-use Cwd qw(getcwd);
-use File::Spec;
-use File::Basename qw(basename);
+use FindBin;
+use lib "$FindBin::RealBin/lib";
+use BashCommand;
 
 my %PROTECTED = map { $_ => 1 } qw(main master);
-
-# Words that run the command after them, so `exec git commit` is still a git commit.
-my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! if then else elif do while until);
-
-# git global options that take a separate value, so the value is not read as the subcommand.
-my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 my %PUSH_OPTS_WITH_VALUE = map { $_ => 1 } qw(-o --push-option --repo --receive-pack --exec);
 
-my $raw = do { local $/; <STDIN> } // '';
-my $input = eval { decode_json($raw) };
-exit 0 unless ref $input eq 'HASH';                     # unreadable input: never block everything
-exit 0 unless ($input->{tool_name} // '') eq 'Bash';
-my $command = $input->{tool_input}{command};
-exit 0 unless defined $command && length $command;
-
-my $dir = $input->{cwd} // getcwd();   # undef once a cd goes somewhere the hook cannot know
-my $prev_dir = $dir;
-my %vars;
-
-for my $words (segments($command)) {
-    my @w = @$words;
-    # Assignments: remember NAME=value for later $NAME, and skip them as a command prefix.
-    while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
-        $vars{$1} = $2;
-        shift @w;
-    }
-    while (@w && $WRAPPERS{$w[0]}) {
-        my $wrapper = shift @w;
-        shift @w while $wrapper eq 'env' && @w && ($w[0] =~ /^-/ || $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/);
-    }
-    next unless @w;
-
-    if ($w[0] eq 'cd') {
-        shift @w;
-        shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
-        my $target = $w[0] // $ENV{HOME};
-        my $new = $target eq '-' ? $prev_dir : resolve($dir, $target);
-        ($prev_dir, $dir) = ($dir, $new);
-        next;
-    }
-    next unless basename($w[0]) eq 'git';
-    check_git($dir, @w[1 .. $#w]);
+my ($command, $cwd) = BashCommand::read_input() or exit 0;
+for my $cmd (BashCommand::commands($command, $cwd)) {
+    check_git($cmd) if BashCommand::is_git($cmd);
 }
 exit 0;
 
-# Split a command into simple commands, each a list of unquoted words. Separators count only
-# outside quotes, and the bodies of top-level heredocs are skipped.
-sub segments {
-    my ($s) = @_;
-    my (@segments, @words, @heredocs);
-    my ($word, $in_word) = ('', 0);
-    my $finish_word = sub { push @words, $word if $in_word; ($word, $in_word) = ('', 0) };
-    my $finish_segment = sub { $finish_word->(); push @segments, [@words] if @words; @words = () };
-    my $i = 0;
-    my $n = length $s;
-    while ($i < $n) {
-        my $c = substr($s, $i, 1);
-        if ($c eq "'") {
-            my $end = index($s, "'", $i + 1);
-            $end = $n if $end < 0;
-            $word .= substr($s, $i + 1, $end - $i - 1);
-            $in_word = 1;
-            $i = $end + 1;
-        } elsif ($c eq '"') {
-            $i++;
-            while ($i < $n && substr($s, $i, 1) ne '"') {
-                my $d = substr($s, $i, 1);
-                if ($d eq '\\' && $i + 1 < $n) { $word .= substr($s, $i + 1, 1); $i += 2; next }
-                $word .= $d;
-                $i++;
-            }
-            $in_word = 1;
-            $i++;
-        } elsif ($c eq '\\' && $i + 1 < $n) {
-            my $next = substr($s, $i + 1, 1);
-            $word .= $next unless $next eq "\n";
-            $in_word = 1 unless $next eq "\n";
-            $i += 2;
-        } elsif (substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
-            push @heredocs, $2;                          # the body starts after this line
-            $i += length $&;
-        } elsif ($c eq "\n") {
-            $finish_segment->();
-            $i++;
-            for my $delim (@heredocs) {                 # skip each body up to its end line
-                my $rest = substr($s, $i);
-                if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $i += length $& }
-                else { $i = $n }
-            }
-            @heredocs = ();
-        } elsif ($c =~ /[;&|()]/) {
-            $finish_segment->();
-            $i++;
-        } elsif ($c =~ /\s/) {
-            $finish_word->();
-            $i++;
-        } else {
-            $word .= $c;
-            $in_word = 1;
-            $i++;
-        }
-    }
-    $finish_segment->();
-    return @segments;
-}
-
-# Expand ~ and $NAME from earlier assignments or the environment. undef means the path
-# depends on something the hook cannot know, such as $(mktemp -d).
-sub expand {
-    my ($path) = @_;
-    $path =~ s{^~(?=/|$)}{$ENV{HOME} // '~'}e;
-    $path =~ s/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/
-        my $name = $1 \/\/ $2; $vars{$name} \/\/ $ENV{$name} \/\/ "\0"/ge;
-    return undef if $path =~ /[\0\$`]/;
-    return $path;
-}
-
-sub resolve {
-    my ($base, $path) = @_;
-    return undef unless defined $base;
-    $path = expand($path);
-    return undef unless defined $path;
-    return File::Spec->file_name_is_absolute($path) ? $path : File::Spec->catdir($base, $path);
-}
-
-sub git_out {
+sub first_line {
     my ($where, @args) = @_;
-    # git's own errors (not a repo, no upstream) are expected here and are not for Claude.
-    open(my $saved_err, '>&', \*STDERR) or return '';
-    open(STDERR, '>', File::Spec->devnull) or return '';
-    my $ok = open(my $fh, '-|', 'git', @$where, @args);
-    open(STDERR, '>&', $saved_err);
-    return '' unless $ok;
-    my $out = <$fh> // '';
-    close $fh;
-    chomp $out;
-    return $out;
+    my ($line) = split /\n/, BashCommand::git_out($where, @args);
+    return $line // '';
 }
 
 sub check_git {
-    my ($repo, @args) = @_;
-    my $git_dir;
-    my $sub;
-    while (@args) {
-        my $arg = shift @args;
-        if ($arg eq '-C')                { $repo = resolve($repo, shift(@args) // '.'); next }
-        if ($arg =~ /^-C(.+)$/s)         { $repo = resolve($repo, $1); next }
-        if ($arg eq '--git-dir')         { $git_dir = resolve($repo, shift(@args) // '.') // "\0"; next }
-        if ($arg =~ /^--git-dir=(.*)$/s) { $git_dir = resolve($repo, $1) // "\0"; next }
-        if ($GIT_OPTS_WITH_VALUE{$arg})  { shift @args; next }
-        next if $arg =~ /^-/;
-        $sub = $arg;
-        last;
-    }
+    my ($cmd) = @_;
+    my $git = BashCommand::git_parts($cmd);
+    my $sub = $git->{sub};
     return unless defined $sub && ($sub eq 'commit' || $sub eq 'push');
-
-    if (!defined $repo || (defined $git_dir && $git_dir eq "\0")) {
-        unknown("git $sub");
-    }
-    my @where = defined $git_dir ? ("--git-dir=$git_dir") : -d $repo ? ('-C', $repo) : ();
+    unknown("git $sub") if $git->{unknown};
+    my @where = @{ $git->{where} };
     return unless @where;                                # not a repo: git itself will fail
-    my $where_name = $git_dir // $repo;
-    my $branch = git_out(\@where, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+    my $name = $git->{name};
+    my $branch = first_line(\@where, 'symbolic-ref', '--quiet', '--short', 'HEAD');
 
     if ($sub eq 'commit') {
-        block("git commit", $branch, $where_name) if $PROTECTED{$branch};
+        block("git commit", $branch, $name) if $PROTECTED{$branch};
         return;
     }
 
+    my @args = @{ $git->{rest} };
     my @positional;
     while (@args) {
         my $arg = shift @args;
-        block("git push $arg", 'every branch', $where_name) if $arg =~ /^--(?:mirror|all|branches)$/;
+        block("git push $arg", 'every branch', $name) if $arg =~ /^--(?:mirror|all|branches)$/;
         if ($PUSH_OPTS_WITH_VALUE{$arg}) { shift @args; next }
         next if $arg =~ /^-/;
         push @positional, $arg;
@@ -193,10 +54,10 @@ sub check_git {
     my (undef, @refspecs) = @positional;                 # the first one is the remote
     if (!@refspecs) {
         # Where a bare push goes depends on push.default and the upstream, so ask git.
-        my $target = git_out(\@where, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}');
+        my $target = first_line(\@where, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}');
         $target =~ s{^[^/]+/}{} if length $target;         # origin/main -> main
         $target = $branch unless length $target;
-        block("git push", $target, $where_name) if $PROTECTED{$target} || $PROTECTED{$branch};
+        block("git push", $target, $name) if $PROTECTED{$target} || $PROTECTED{$branch};
         return;
     }
     for my $spec (@refspecs) {
@@ -204,7 +65,7 @@ sub check_git {
         $dst = $1 if $dst =~ /:(.*)$/;
         $dst = $branch if $dst eq 'HEAD' || $dst eq '@';
         $dst =~ s{^refs/heads/}{};
-        block("git push $spec", $dst, $where_name) if $PROTECTED{$dst};
+        block("git push $spec", $dst, $name) if $PROTECTED{$dst};
     }
 }
 

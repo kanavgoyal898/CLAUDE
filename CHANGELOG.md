@@ -14,6 +14,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Git, CI and config templates: `.gitmessage`, `gitignore` (renamed to `.gitignore` on copy), `.gitattributes`, `.env.example`, `dependabot.yml`, CI and release-please workflows. This repo gets its own `dependabot.yml` and `.gitignore` (#12).
 - `hooks/guard-main.pl`, a Claude Code hook that blocks commits and pushes to `main` or `master`, with 51 tests run in CI (#15).
 - Documentation issue form in `templates/` and `.github/` (#16).
+- `hooks/no-emoji.pl`, a Claude Code hook that blocks commits and `gh pr` or `gh issue` text with emoji, with 22 tests run in CI. Both hooks now share `hooks/lib/BashCommand.pm` (#17).
 
 ### Changed
 

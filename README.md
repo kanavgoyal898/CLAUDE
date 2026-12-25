@@ -55,6 +55,7 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
 | `security-engineer` | Finds security flaws in a change or design. Cannot edit |
 | `maintenance-engineer` | Audits a whole repo for dead code, unused dependencies, duplication, stale files and docs drift, and reports a ranked cleanup plan. Cannot edit |
+| `documentation-engineer` | Writes and checks comments, docstrings, READMEs, guides and API, config and architecture docs against the code, and finds drift. Changes docs only, never code behavior |
 
 ### Template list
 
@@ -105,7 +106,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 11 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 12 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
@@ -120,6 +121,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
 | `security-engineer` | Security review of a change or threat model of a design |
 | `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
+| `documentation-engineer` | Docs written and checked against the code: comments that explain why, docstrings, READMEs, guides, API and config references, architecture docs, and drift checks. It edits docs, comments and docstrings only; an engineer still updates the docs their own change makes wrong |
 
 Rules that all of them share:
 

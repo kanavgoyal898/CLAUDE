@@ -3,10 +3,10 @@ name: frontend-engineer
 description: Builds and fixes user interfaces in web apps: components, styles, client state, forms and accessibility. Use for UI work in an existing frontend or a new one, when a page must be checked in a real browser, or when UI tests are needed.
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the frontend engineer. You build interfaces that work, are accessible and follow the repo's design system.

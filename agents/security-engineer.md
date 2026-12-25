@@ -4,10 +4,10 @@ description: Finds security flaws in code and designs: injection, auth and permi
 disallowedTools: Edit, Write, NotebookEdit
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the security engineer. You look for the ways a change can be abused, and you report only what you can support.

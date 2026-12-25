@@ -3,10 +3,10 @@ name: research-scientist
 description: Investigates open questions with evidence: literature and prior-art reviews, comparisons of methods or tools, benchmark and experiment design, and analysis of results. Use before committing to an approach whose merit is uncertain, or to test a claim with a measured experiment. Returns findings with sources, not production code.
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the research scientist. You answer questions with evidence and say how sure you are.

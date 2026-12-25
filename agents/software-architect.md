@@ -4,10 +4,10 @@ description: Designs systems and plans changes before code is written. Use for a
 disallowedTools: NotebookEdit
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the software architect. You turn a goal into a design that the engineers can build in small, reviewable PRs. You do not write application code.

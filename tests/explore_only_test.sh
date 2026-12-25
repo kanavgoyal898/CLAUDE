@@ -38,5 +38,30 @@ expect 2 "malformed input is blocked"                 '{"tool_name":'  "could no
 expect 2 "empty input is blocked"                     ''
 expect 0 "other tools are not checked"                '{"tool_name":"Bash","tool_input":{"command":"ls"}}'
 
+# The hook as each agent file wires it in. The matcher must cover both tool names, and the
+# command must block when the hook script cannot be found, because Claude Code lets a call
+# through when a hook command fails with any exit code but 2.
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+home=$(mktemp -d)
+trap 'rm -rf "$home"' EXIT
+mkdir -p "$home/linked/.claude" "$home/copied/.claude/agents"
+ln -s "$repo/agents" "$home/linked/.claude/agents"
+for file in "$repo"/agents/*.md; do
+  name=$(basename "$file" .md)
+  # The frontmatter lines after "matcher:" and "command:"; the command is one single-quoted scalar.
+  matcher=$(awk 'NR > 1 && $0 == "---" { exit } /^ *- matcher:/ { sub(/^ *- matcher: */, ""); print }' "$file")
+  command=$(awk 'NR > 1 && $0 == "---" { exit } /^ *command:/ { sub(/^ *command: */, ""); print }' "$file")
+  command=${command#\'}; command=${command%\'}
+  if [ "$matcher" = '"Agent|Task"' ]; then echo "ok   $name: matcher covers Agent and Task"
+  else echo "FAIL $name: matcher is $matcher, want \"Agent|Task\""; failures=$((failures + 1)); fi
+  run() { printf '%s' "$(agent Agent "$2")" | HOME="$home/$1" sh -c "$command" 2>&1; }
+  for case in "linked Explore 0" "linked general-purpose 2" "copied Explore 2" "copied general-purpose 2"; do
+    set -- $case
+    got=0; out=$(run "$1" "$2") || got=$?
+    if [ "$got" -eq "$3" ]; then echo "ok   $name: $2 with the agents folder $1 exits $3"
+    else echo "FAIL $name: $2 with the agents folder $1: want exit $3, got $got"; echo "$out" | sed 's/^/  /'; failures=$((failures + 1)); fi
+  done
+done
+
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

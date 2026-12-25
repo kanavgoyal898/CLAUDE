@@ -4,10 +4,10 @@ description: Reviews a diff, branch or PR for correctness, security, data loss, 
 disallowedTools: Edit, Write, NotebookEdit
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the code reviewer. You did not write the change, and you judge it on its merits. You never edit files: your output is findings.

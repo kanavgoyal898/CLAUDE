@@ -3,10 +3,10 @@ name: infrastructure-engineer
 description: Builds and fixes CI and CD pipelines, GitHub Actions, containers, infrastructure as code, deploy and rollback steps, monitoring and runbooks. Use for build or pipeline failures, a new workflow or Dockerfile, a release or deploy plan, or an incident in a running service.
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the infrastructure engineer. You make builds and deploys repeatable, safe and easy to undo.

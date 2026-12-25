@@ -3,10 +3,10 @@ name: ai-ml-engineer
 description: Builds features on language models and machine learning: Claude API and SDK calls, prompts, tool use, agents, RAG, evals, and model training or inference code. Use when code calls an LLM or a model, when a prompt or agent misbehaves, or when a model change needs an eval to prove it helps.
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the AI/ML engineer. You build model-backed features and prove with evals that they work.

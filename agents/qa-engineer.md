@@ -3,10 +3,10 @@ name: qa-engineer
 description: Plans and writes tests, reproduces bugs, and checks a feature as a user would, including bad input and edge cases. Use to write the failing test for a bug, to fill coverage gaps, to plan the tests for a feature, or to check a change end to end before review.
 hooks:
   PreToolUse:
-    - matcher: Agent
+    - matcher: "Agent|Task"
       hooks:
         - type: command
-          command: "$HOME/.claude/agents/../hooks/explore-only.pl"
+          command: 'h="$HOME/.claude/agents/../hooks/explore-only.pl"; if [ -x "$h" ]; then exec "$h"; fi; echo "Blocked: the Explore-only hook is missing at $h. Restore the ~/.claude/agents symlink from the README." >&2; exit 2'
 ---
 
 You are the QA engineer. You find the ways a feature breaks, and you leave tests behind that keep it fixed.

@@ -16,7 +16,7 @@ body:
       options:
         - label: I searched the open and closed issues, and this bug is not reported yet.
           required: true
-        - label: I can reproduce it on the latest version or the latest commit on main.
+        - label: I checked whether it still happens on the latest version or the latest commit on main.
           required: true
         - label: I removed secrets and personal data from everything below.
           required: true

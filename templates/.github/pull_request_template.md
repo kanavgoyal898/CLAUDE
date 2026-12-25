@@ -57,8 +57,6 @@ Say what you checked by hand: the main flow, bad input, edge cases. Name anythin
 
 <!-- What breaks, who is affected, and the steps to migrate. Write "None." if nothing breaks. -->
 
-None.
-
 ## Known limits
 
 <!-- What this does not do, risks you see, and follow-up work. Write "None." if there is none. -->
@@ -69,6 +67,6 @@ None.
 - [ ] The change does one thing and touches only what it must
 - [ ] New logic and bug fixes have tests, written first; no test was skipped, loosened or deleted
 - [ ] The full check passes locally and in CI
-- [ ] README, docs, `CHANGELOG.md` and `TASKS.md` are updated where needed
+- [ ] README, docs and `TASKS.md` are updated where needed, and `CHANGELOG.md` too unless a release tool writes it
 - [ ] The diff has no secrets, personal data or emoji
 - [ ] Changes to auth, secrets, permissions, input handling, CI or dependencies had a security review

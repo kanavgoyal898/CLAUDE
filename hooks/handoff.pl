@@ -21,6 +21,12 @@ exit 0 unless defined $cwd && !ref $cwd && -d $cwd;
 my $root = git($cwd, 'rev-parse', '--show-toplevel');
 exit 0 unless defined $root && length $root;
 my $path = "$root/$FILE";
+# macOS file systems fold case, Unicode included, so -f would also accept a committed
+# Handoff.md or HANDO<U+FB00>.md. Require a root entry spelled exactly HANDOFF.md.
+opendir(my $dh, $root) or exit 0;
+my $exact = grep { $_ eq $FILE } readdir $dh;
+closedir $dh;
+exit 0 unless $exact;
 # A link could point anywhere, and a folder is not a handoff.
 exit 0 if -l $path || !-f $path;
 # The rule says never commit it, so a tracked copy came with the repo, not from a session,

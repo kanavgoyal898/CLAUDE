@@ -34,6 +34,8 @@ plain="$root/plain"; mkdir -p "$plain"; printf '# Handoff\n' > "$plain/HANDOFF.m
 quote=$(repo 'q"uote'); printf '# Handoff\n' > "$quote/HANDOFF.md"
 # macOS file systems ignore case, so a committed Handoff.md also answers to HANDOFF.md.
 cased=$(repo cased); printf '# Handoff\n' > "$cased/Handoff.md"; git -C "$cased" add Handoff.md
+# APFS also folds non-ASCII letters: the ff ligature U+FB00 answers to "FF", which git's icase does not.
+ligature=$(repo ligature); printf '# Handoff\n' > "$ligature/HANDO$(printf '\357\254\200').md"; git -C "$ligature" add -A
 
 expect context "a new session sees the handoff"         "$(start startup "$with")"
 expect context "the context names the full path"        "$(start startup "$with")" "$with/HANDOFF.md"
@@ -48,6 +50,7 @@ expect silent  "no handoff file, no output"             "$(start startup "$witho
 # A committed HANDOFF.md came with the repo, not from a session, so its text is not trusted.
 expect silent  "a tracked HANDOFF.md is ignored"        "$(start startup "$tracked")"
 expect silent  "a tracked Handoff.md in other case is ignored" "$(start startup "$cased")"
+expect silent  "a tracked name that folds to HANDOFF.md is ignored" "$(start startup "$ligature")"
 expect silent  "a folder named HANDOFF.md is ignored"   "$(start startup "$dirlike")"
 expect silent  "a symlinked HANDOFF.md is ignored"      "$(start startup "$linked")"
 expect silent  "outside a git repo, no output"          "$(start startup "$plain")"

@@ -64,6 +64,8 @@ expect lacks   "a long subject is cut"                      "$(start compact "$l
 expect context "a cut subject ends in ..."                  "$(start compact "$long")" '...\"'
 printf '%s' "$(start compact "$monitor")" | "$hook" > /dev/null 2>&1
 if [ -e "$root/fsmonitor_ran" ]; then echo "FAIL git status ran the repo's fsmonitor"; failures=$((failures + 1)); else echo "ok   git status runs no fsmonitor command"; fi
+expect lacks   "outside autopilot it does not end the session" "$(start compact "$work")" "end this session"
+expect context "under autopilot it says to end the session" "$(start compact "$work")" "end this session" "CLAUDE_AUTOPILOT=1"
 expect silent  "a new session gets nothing"                 "$(start startup "$work")"
 expect silent  "a resumed session gets nothing"             "$(start resume "$work")"
 expect silent  "outside a git repo, no output"              "$(start compact "$plain")"

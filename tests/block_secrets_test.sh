@@ -174,6 +174,12 @@ fresh p4;  mkdir -p "$repo/tests" "$repo/d"; printf 'k = %s  # block-secrets: al
            expect 2 "a key file in a brace list is blocked"          "gh release upload v1 d/{a.pem,b}"
            expect 2 "a ** glob blocks"                               "gh release upload v1 d/**/*.pem"
            expect 2 "a secret file added to a gist is blocked"       "gh gist edit abc123 --add d/a.pem"
+fresh p6;  printf 'k = %s\n' "$github" > "$repo/notes.txt"; printf 'X=1\n' > "$repo/prod.env"; mkdir -p "$repo/d"; printf 'k\n' > "$repo/d/a.pem"
+           expect 2 "a local file that replaces a gist file is checked" "gh gist edit abc123 notes.txt"
+           expect 2 "an asset named through a variable is checked"     "F=prod.env; gh release upload v1 \$F"
+           expect 2 "an asset glob through a variable is checked"      "D=d; gh release upload v1 \$D/*"
+           expect 2 "a file piped into a gist is blocked"              "cat notes.txt | gh gist create"
+           expect 2 "a token in a text release asset is blocked"       "gh release upload v1 notes.txt"
 fresh 'p5[2]'; printf 'X=1\n' > "$repo/.env"
            expect 2 "a folder name with [ is not read as a glob"     "gh release upload v1 .env"
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write

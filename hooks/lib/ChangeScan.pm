@@ -155,13 +155,18 @@ sub scan_published {
         if ($options && $arg =~ /^-./) { $j++ if $value->{$arg}; next }  # --x=y and -xy hold their value
         push @args, $arg;
     }
-    shift @args if $w[1] eq 'release';                   # the tag
-    push @paths, @args unless $w[2] eq 'edit';           # gist edit's own argument is a gist id
-    if ($gist && $w[2] eq 'create' && (!@paths || grep { $_ eq '-' } @paths)) {
+    shift @args if $w[1] eq 'release' || $w[2] eq 'edit';   # the tag, or the gist id
+    push @paths, @args;
+    if ($gist && ($w[2] eq 'create' && !@paths || grep { $_ eq '-' } @paths)) {
+        # Text another command pipes in cannot be read here; a heredoc or echo is in the command.
+        $s->{on}{unknown}->('a gist piped in from another command; write it to a file first')
+            if $s->{command} =~ /(?<![|])\|(?![|])/;
         $s->{on}{text}->('the gist from stdin', $s->{command});
     }
-    for my $path (@paths) {
-        next if $path eq '-';
+    for my $word (@paths) {
+        next if $word eq '-';
+        my $path = BashCommand::expand($word, $cmd->{vars});
+        if (!defined $path) { $s->{on}{unknown}->("the file $word"); next }
         $path =~ s/#.*\z//s unless $gist;
         if ($path =~ m{(?:^|/)\*\*(?:/|\z)}) { $s->{on}{unknown}->("the files $path, since ** expands differently in each shell"); next }
         my @files = ($path);
@@ -175,7 +180,12 @@ sub scan_published {
         }
         for my $file (@files) {
             $s->{on}{file}->($file);
-            scan_file($s, $file, $cmd, "the gist file $file") if $gist;
+            if ($gist) { scan_file($s, $file, $cmd, "the gist file $file"); next }
+            # A text asset is published as it is, so check its text too; binaries decode to undef.
+            my $abs = BashCommand::resolve($cmd->{dir}, $file, {});
+            next unless defined $abs && -f $abs && -s $abs <= $MAX_UNTRACKED_BYTES;
+            my $text = decode_text(read_raw($abs) // '');
+            $s->{on}{text}->("the release asset $file", $text) if defined $text;
         }
     }
 }

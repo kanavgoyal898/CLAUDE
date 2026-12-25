@@ -58,7 +58,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 1. Agree on scope, what is left out, and the checks that prove it works.
 2. Plan the files, the approach and the split into small PRs, with diagrams where they help. Once I approve a plan, work through it without asking at each step.
 3. Branch. Write failing tests for the smallest end-to-end slice, make them pass, then extend.
-4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it at narrow and wide sizes.
+4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it in a real browser at narrow and wide sizes, check keyboard use, labels and WCAG AA contrast, follow the repo's design system, and list what you checked in the PR. Save screenshots locally and tell me where, so I can add them.
 5. Update the docs, open the PR, get CI green, then report.
 
 ### Bug fix
@@ -119,6 +119,8 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Replace files atomically: write beside the target, verify, then rename. Never silently overwrite something a user edited.
 - Destructive or public actions show exactly what will happen before they run.
 - CLI output is meant for people: aligned columns, clear headings, color only where it helps. Error messages say what went wrong and what to do next, never a raw stack trace.
+- Commit an example for every config file the app reads (`.env.example`, `config.example.toml`), with safe placeholder values and a comment per key. Git-ignore the real files. When a required value is missing, fail at startup with a message that names it.
+- Apps pin exact dependency versions; published libraries keep version ranges. Both commit the lockfile. Pin GitHub Actions to a commit hash. Upgrade one dependency per PR: read its changelog and run the full check. Propose Dependabot or Renovate where missing.
 
 ## Documentation
 
@@ -126,6 +128,13 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Update the docs in the same PR as the behavior change. Write READMEs so a non-expert can install, run and read the output.
 - `AGENTS.md` is the single source of project instructions. A repo's `CLAUDE.md` imports it with `@AGENTS.md`.
 - Comments explain why, not what.
+- Keep these at the repo root, and propose them where missing:
+  - `CHANGELOG.md`: where the release tool writes it (release-please), don't edit it by hand. Otherwise, add to its Unreleased section in each PR that changes behavior.
+  - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
+  - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR.
+  - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
+- Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.
+- An app that logs has `docs/logging.md`: format, levels and where logs go. Never log secrets or personal data.
 
 ## Writing style
 

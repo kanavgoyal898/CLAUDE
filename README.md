@@ -33,6 +33,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `check-commit.pl` | Before each Bash command | Blocks commit messages without a conventional type, with a subject over 72 characters or without the Co-Authored-By trailer. Also checks PR titles and squash subjects |
 | `limit-agents.pl` | Before each Agent call, from the subagents only | Lets a subagent start only the built-in Explore agent |
 | `offer-handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
+| `restore-context.pl` | Session start after a compaction | Puts the branch, last commit, uncommitted files and handoff back in context |
 | `require-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
 | `lib/BashCommand.pm`, `lib/ChangeScan.pm` | None (shared code) | Command parsing for the Bash hooks, and the scan of commits and `gh` text for the content hooks |
 
@@ -286,6 +287,8 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/offer-handoff.pl` backs up the rule "the next session reads `HANDOFF.md`, finishes the work, then deletes it". It is a SessionStart hook: when a session starts, resumes or is cleared in a git repo whose root holds `HANDOFF.md`, it adds context that names the file and says to read it, finish the work and delete it. The `handoff` skill writes the file. The hook skips compaction, because that session goes on and may be the one that wrote the file. It also skips a `HANDOFF.md` that git tracks, in any letter case, a root entry not spelled exactly `HANDOFF.md` (macOS file systems fold case, so a committed `Handoff.md` or a Unicode look-alike would otherwise pass), a folder and a symlink: a committed handoff came with the repo, not from a session, so a cloned repo cannot use it to give Claude instructions. It never blocks a session; on bad input it prints nothing.
 
+`hooks/restore-context.pl` backs up the rule "commit at each passing step, so work can resume from git". You prefer a fresh session to a compacted one. When a compaction happens anyway, the summary can drop where the work stands, so this SessionStart hook runs only for the `compact` source and adds context from git. It names the branch and the last commit, and lists the uncommitted files, up to 20 by name. That text comes from the repo, so each value is quoted, with control characters made spaces and cut to 100 characters, and the context says it is data, not instructions. `git status` runs with `core.fsmonitor` off and no optional locks, so the repo's config cannot run a command through it. It points to an untracked `HANDOFF.md`, with the same checks as `offer-handoff.pl`. Then it says to read the task list and the files being changed again before editing. Git already holds the saved state, so there is no separate save hook. It never blocks a session; on bad input or outside a repo it prints nothing.
+
 `hooks/require-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
 
 The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
@@ -323,7 +326,8 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/offer-handoff.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/offer-handoff.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/restore-context.pl" }
         ]
       }
     ]

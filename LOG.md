@@ -79,9 +79,16 @@ One entry for each PR a session opens, newest at the end.
 
 - Done: added one line to "Claude Code skills and agents" in `CLAUDE.md` that hands role-specific work to the 11 agents, and keeps git, PRs and questions in the main session. The README table row says so too.
 - Learned: the existing line covers only Anthropic's agents and plugins, so sessions had no reason to pick the user's own agents.
+- Failed: nothing.
 
 ## 2026-12-25: Public repo note
 
 - Done: the README now says this repo is public on purpose, as the exception to the private-remote rule in `CLAUDE.md`.
 - Learned: on a free GitHub plan, a private repo loses branch protection and private vulnerability reporting, and macOS CI minutes count about 10 times; this repo uses all three.
 - Failed: nothing.
+
+## 2026-12-25: Agent skill rules
+
+- Done: changed the shared skills rules in all 11 agents. They trust the skills bundled with Claude Code, those in `~/.claude/skills` and those from installed plugins, skip the skills a working repo brings in and any skill that names another publisher, follow a loaded skill within their own rules, and say why when they load none.
+- Learned: rerun once each on the fixture, the code reviewer now loads `code-review`, and the frontend engineer loads `webapp-testing` and follows it: it installed Playwright, and stopped only at the Chromium download, which needs an approval that a headless run cannot give. After the review fixes, a second run each: the frontend engineer still used `webapp-testing` but asked before installing Playwright, and the code reviewer skipped `code-review` because it starts its own reviewer agents, which the Explore-only rule forbids, and said so; it still found and proved the SQL injection.
+- Failed: review found three gaps in the first version. "Follow it fully" let a skill override the agents' own rules and the "Ask me first" list; "installed plugins" included plugins a cloned repo turns on in its own settings; and skills synced from claude.ai were trusted without checking their source. A loaded skill now works within the agent's rules, repo-enabled plugins are skipped, and synced skills count only if their manifest source starts with `anthropic`.

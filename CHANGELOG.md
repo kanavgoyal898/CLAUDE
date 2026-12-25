@@ -11,6 +11,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Rules for small PRs with a review stop, Mermaid diagrams, `/security-review`, repo files, config examples, dependency pinning and UI checks (#7-#9).
 - PR template and issue forms in `templates/` and `.github/` (#10).
 - Project doc templates: `AGENTS.md`, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, `SECURITY.md`, decision record and logging guide. This repo's own `CHANGELOG.md`, `TASKS.md`, `LOG.md` and `SECURITY.md`. (#11)
+- Git, CI and config templates: `.gitmessage`, `.gitignore`, `.gitattributes`, `.env.example`, `dependabot.yml`, CI and release-please workflows. This repo gets its own `dependabot.yml` and `.gitignore` (#12).
 
 ### Changed
 

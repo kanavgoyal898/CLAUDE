@@ -1,0 +1,31 @@
+# Secrets and local config. Commit only the examples.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Session handoff notes, which are never committed.
+HANDOFF.md
+
+# Operating system and editor files.
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs.
+*.log
+logs/
+
+# Dependencies, builds and caches. Delete the lines for tools you don't use.
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+coverage/
+.pytest_cache/
+.ruff_cache/

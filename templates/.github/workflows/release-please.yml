@@ -1,0 +1,22 @@
+# Opens a release PR from conventional commits and writes CHANGELOG.md.
+# Needs "Allow GitHub Actions to create and approve pull requests" turned on in the
+# repo's Actions settings. PRs opened with the default token do not start other
+# workflows, so CI will not run on the release PR unless you pass a personal token.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Reads release-please-config.json and .release-please-manifest.json.
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

@@ -56,6 +56,13 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 | `SECURITY.md` | How to report a vulnerability privately. Needs private vulnerability reporting turned on in the repo's settings |
 | `docs/decisions/0000-template.md` | Decision record: context, options, decision, consequences |
 | `docs/logging.md` | Logging guide: format, levels, where logs go, what never to log |
+| `.gitmessage` | Conventional commit template. Turn it on with `git config commit.template .gitmessage` |
+| `.gitignore` | Ignores secrets, `HANDOFF.md`, OS files, logs and common build output |
+| `.gitattributes` | LF line endings for text, binary handling for images and archives |
+| `.env.example` | Every config key with a placeholder and a comment. Copy it to `.env` |
+| `.github/dependabot.yml` | Weekly update PRs for GitHub Actions, with commented blocks for npm and pip |
+| `.github/workflows/ci.yml` | CI that runs the full check on each PR and push to `main`, with pinned actions |
+| `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` | Release PRs and `CHANGELOG.md` from conventional commits. Delete all three if the repo has no releases |
 
 ## Editing
 

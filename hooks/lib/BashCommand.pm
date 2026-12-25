@@ -161,6 +161,17 @@ sub arith_end {
     for (my $j = $i + 2; $j < length $s; $j++) {
         my $c = substr($s, $j, 1);
         if ($c eq '\\') { $j++; next }               # an escaped character, \ + newline included
+        if ($c eq "'") {                             # parens in quotes do not count
+            $j = index($s, "'", $j + 1);
+            return undef if $j < 0;
+            next;
+        }
+        if ($c eq '"') {
+            $j++;
+            $j += substr($s, $j, 1) eq '\\' ? 2 : 1 while $j < length $s && substr($s, $j, 1) ne '"';
+            return undef if $j >= length $s;
+            next;
+        }
         return undef if $c eq "\n";
         if ($c eq '(') { $depth++ }
         elsif ($c eq ')' && --$depth == 1) { return substr($s, $j + 1, 1) eq ')' ? $j + 2 : undef }

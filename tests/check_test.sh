@@ -99,7 +99,7 @@ agent_readme()     { mkdir -p agents; printf '# Agents\n' > agents/README.md; }
 agent_other_keys() { mkdir -p agents; printf -- "---\ncolor: red\n---\nBody.\n" > agents/qa-engineer.md; }
 # Skill folders: skills/<name>/SKILL.md with frontmatter, a name equal to the folder name and a
 # description of at most 1024 characters, the limit Claude Code applies.
-skill()            { mkdir -p "skills/$3"; printf -- "---\nname: $1\ndescription: $2\n---\nBody.\n" > "skills/$3/SKILL.md"; }
+skill()            { mkdir -p "skills/$3"; printf -- "---\nname: $1\ndescription: $2\n---\nMain session only. A subagent that loads this skill stops and reports.\n" > "skills/$3/SKILL.md"; }
 skill_ok()         { skill handoff "Writes HANDOFF.md." handoff; }
 skill_wrong_name() { skill hand "x" handoff; }
 skill_no_desc()    { mkdir -p skills/handoff; printf -- "---\nname: handoff\n---\nBody.\n" > skills/handoff/SKILL.md; }
@@ -111,6 +111,14 @@ skill_body_keys()  { mkdir -p skills/handoff; printf -- "---\ndescription: x\n--
 skill_missing()    { mkdir -p skills/handoff; printf "notes\n" > skills/handoff/notes.md; }
 skill_readme()     { mkdir -p skills; printf "# Skills\n" > skills/README.md; }
 skill_extra_file() { skill_ok; printf "ref\n" > skills/handoff/reference.md; }
+# Each skill says who may run it: a procedure skill, main session only, or a method skill,
+# which agents may load too and which has no git, gh or ask-the-user step.
+method()           { mkdir -p skills/debug; printf -- "---\nname: debug\ndescription: x\n---\nAgents may use this skill.\n\n$1\n" > skills/debug/SKILL.md; }
+skill_no_kind()    { mkdir -p skills/handoff; printf -- "---\nname: handoff\ndescription: x\n---\nBody.\n" > skills/handoff/SKILL.md; }
+skill_method()     { method "1. Reproduce the bug and write a failing test."; }
+skill_method_gh()  { method "5. Open the PR with gh pr create."; }
+skill_method_ask() { method "2. Ask the user which option they want."; }
+skill_both_kinds() { skill_ok; printf "Agents may use this skill.\n" >> skills/handoff/SKILL.md; }
 # Names: agents end in a job role, skills are one lowercase word, hooks are a verb and an
 # object in kebab case, and each hook has a test file named after it.
 agent_bad_role()   { agent qa-helper "Writes tests." qa-helper; }
@@ -182,6 +190,11 @@ expect 1 "skill keys in the body do not count" skill_body_keys  "name '' does no
 expect 1 "skill folder without SKILL.md fails"  skill_missing    "skills/handoff: no SKILL.md"
 expect 0 "skills/README.md is not a skill"     skill_readme
 expect 0 "other files in a skill folder pass"   skill_extra_file
+expect 1 "skill without a kind line fails"     skill_no_kind    "skills/handoff/SKILL.md: say who may run it"
+expect 0 "method skill passes"                 skill_method
+expect 1 "method skill with a gh step fails"   skill_method_gh  "skills/debug/SKILL.md: a method skill has a git, gh or ask-the-user step"
+expect 1 "method skill that asks the user fails" skill_method_ask "skills/debug/SKILL.md: a method skill has a git, gh or ask-the-user step"
+expect 1 "skill with both kind lines fails"    skill_both_kinds "skills/handoff/SKILL.md: say who may run it"
 expect 1 "agent name must end in a job role"    agent_bad_role   "agents/qa-helper.md: name 'qa-helper' must be kebab case and end in a job role"
 expect 1 "agent name must be lowercase"         agent_capital    "must be kebab case and end in a job role"
 expect 1 "skill name must be one word"          skill_two_words  "skills/hand-off: name must be one lowercase word"

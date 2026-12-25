@@ -33,12 +33,16 @@ interface change, plan it with the `architecture` skill first.
 - Use one safe move at a time: rename, extract a function, inline, move a file, introduce a
   parameter, replace a condition with a lookup, split a module. Prefer the editor's or the
   language server's refactoring, which updates every caller, to edits by hand.
-- After each step, run the tests that cover it, and the full check every few steps. A step that
-  turns a test red is undone, not patched forward.
+- Before each step, copy the files it will touch into a folder in the scratchpad. After the step,
+  run the tests that cover it, and the full check every few steps. A step that turns a test red
+  is undone by copying those files back, not patched forward. Never undo with git, which would
+  also throw away the user's own uncommitted edits.
 - Change structure only. No new features, no bug fixes, no reformatting of untouched code, no
   dependency upgrades in the same change. Note each one you see for a later change.
-- Search for every use of a name you change, including strings, reflection, config, docs and
-  other repos that import it (`git grep`, the language server's references).
+- Search for every use of a name you change, including strings, reflection, config and docs
+  (`git grep`, the language server's references). Rename a public name only when the goal says
+  so, and then keep the old name as an alias or a deprecation shim, so other repos that import
+  it keep working; a bigger interface change goes to the `architecture` skill.
 
 ## 4. Prove nothing changed
 

@@ -80,6 +80,8 @@ fresh w8;  stage vars.yml "aws_secret_key: \"$aws_secret\""
            expect 2 "an AWS secret key under aws_secret_key is blocked"  "git commit -m ok"
 fresh w9;  stage config.rb "  :secret_access_key => '$aws_secret',"
            expect 2 "an AWS secret key in a Ruby hash is blocked"        "git commit -m ok"
+fresh w10; stage setup.py "os.environ[\"AWS_SECRET_ACCESS_KEY\"] = \"$aws_secret\""
+           expect 2 "an AWS secret key set through os.environ is blocked" "git commit -m ok"
 fresh w4;  stage notes.md "commit $(repeat a 40) fixed it"
            expect 0 "a 40-character hash on its own runs"                "git commit -m ok"
 fresh w5;  stage setup.sh 'export AWS_SECRET_ACCESS_KEY="$AWS_SECRET"'

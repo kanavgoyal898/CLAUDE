@@ -28,7 +28,7 @@ my @TOKENS = (
     # AWS tools and config files write: aws_secret_access_key = x, AWS_SECRET_ACCESS_KEY=x,
     # "SecretAccessKey": "x", aws-secret-access-key: x, aws configure set ... x, aws_secret_key
     # and :secret_access_key => x. A plain secret_key needs the aws prefix, or it is too common.
-    [ 'AWS secret access key'  => qr/(?:aws[_-]?secret[_-]?(?:access[_-]?)?key|secret[_-]?access[_-]?key)["']?(?:\s*(?:=>|[:=])\s*|\s+)["']?[A-Za-z0-9\/+]{40}(?![A-Za-z0-9\/+])/i ],
+    [ 'AWS secret access key'  => qr/(?:aws[_-]?secret[_-]?(?:access[_-]?)?key|secret[_-]?access[_-]?key)["']?\]?(?:\s*(?:=>|[:=])\s*|\s+)["']?[A-Za-z0-9\/+]{40}(?![A-Za-z0-9\/+])/i ],
     [ 'GitHub token'           => qr/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})/ ],
     [ 'Anthropic API key'      => qr/\bsk-ant-[A-Za-z0-9_-]{20,}/ ],
     [ 'OpenAI API key'         => qr/\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}/ ],

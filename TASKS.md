@@ -22,7 +22,8 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] `bootstrap` skill: new repo from templates, private remote, CI, Dependabot, branch protection, squash-only merges and branch auto-delete (#29)
 - [x] `scope` skill, replacing the `product-manager` agent (#30)
 - [x] `pr` skill and `pr-log.pl` hook that blocks `gh pr create` without a `LOG.md` change (#31)
-- [ ] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge
+- [x] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge (#32)
 - [ ] `release` skill: SemVer, ask before tagging, install and run the published release
 - [ ] `upgrade` skill: one dependency per PR, changelog, pin, full check
 - [x] README inventory of every hook, skill, agent and template, with definitions (#28)
+- [ ] `cleanup` agent: a read-only, repo-wide audit that finds dead code, duplication and stale files and reports them ranked, with fixes in later PRs. Decide its split with the bundled `engineering:tech-debt` skill

@@ -97,8 +97,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Every project gets git and a private GitHub remote created with `gh`. Use HTTPS remotes, not SSH. Ask me before `gh repo create` or changing visibility. Set it up with the `bootstrap` skill.
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
 - Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits. Open each PR with the `pr` skill.
-- Before merging, run `/code-review` on the PR. When the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies, also run `/security-review` on the PR's branch. Fix what's real, then wait for CI to pass on the final commit. Then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
-- Stacked PRs: retarget each child to `main` with `gh api -X PATCH repos/O/R/pulls/N -f base=main` before merging the parent, or the child gets closed. `gh pr edit --base` fails here.
+- Merge with the `merge` skill: `/code-review`, plus `/security-review` when the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies. Fix what's real, wait for CI to pass on the final commit, then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
 - Releases follow SemVer through the repo's release tool (release-please, a Homebrew tap or npm). Only tag after I approve. Afterwards, install the published release and check that it runs.
 
 ## Ask me first

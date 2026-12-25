@@ -87,6 +87,13 @@ agent_body_keys()  { mkdir -p agents; printf -- '---\ndescription: x\n---\nname:
 agent_readme()     { mkdir -p agents; printf '# Agents\n' > agents/README.md; }
 # A closed frontmatter with none of the keys is reported as missing keys, not missing frontmatter.
 agent_other_keys() { mkdir -p agents; printf -- "---\ncolor: red\n---\nBody.\n" > agents/qa-engineer.md; }
+# Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
+# being a wildcard. A :* followed by more text is a plain wildcard.
+rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
+rule_wildcard()    { printf '      "Bash(git push* :**)", "Bash(npm publish*)"\n' > README.md; }
+rule_in_table()    { printf '| Push | `git push* :*` |\n' > README.md; }
+# A trailing :* with no other * is the old prefix syntax used on purpose, and is valid.
+rule_legacy()      { printf '      "Bash(npm run:*)"\n' > README.md; }
 
 expect 0 "clean repo passes"                    clean
 expect 0 "199-line CLAUDE.md passes"            claude_199
@@ -122,6 +129,10 @@ expect 0 "agents/README.md is not an agent"     agent_readme
 expect 1 "agent without the Explore hook fails"  agent_no_hook    "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "the hook in the body does not count"   agent_hook_body  "agents/qa-engineer.md: no explore-only.pl hook"
 expect 1 "frontmatter with other keys only"     agent_other_keys "agents/qa-engineer.md: missing description"
+expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
+expect 0 "a :* inside a rule passes"            rule_wildcard
+expect 0 "a :* outside a quoted rule passes"    rule_in_table
+expect 0 "a plain prefix rule passes"           rule_legacy
 
 # The harness itself: a failing setup must be reported, and its writes must land in the
 # temp repo. A sentinel file, not CLAUDE.md, shows where they went, so a broken guard

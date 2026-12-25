@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Repo checks: CLAUDE.md stays under the line limit, no tracked text file contains emoji,
-# and every subagent file in agents/ has a name, a description and the Explore-only hook.
+# every subagent file in agents/ has a name, a description and the Explore-only hook,
+# and no permission rule in the README mixes * with a trailing :*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -82,6 +83,19 @@ while IFS= read -r -d '' file; do
     echo "$file: no explore-only.pl hook in its frontmatter; copy the hooks block from another agent"; status=1
   fi
 done < <(git ls-files -z -- 'agents/*.md')
+
+# Claude Code reads a permission rule that ends in :* as the old prefix syntax. If the rule has
+# another * before that, the * stops being a wildcard and the rule matches almost nothing.
+# A plain prefix rule such as Bash(npm run:*) is fine. Check the README's settings examples.
+if [ -f README.md ]; then
+  perl -ne '
+    while (/"((?:Bash|Read|Edit|Write|WebFetch)\([^"]*\*[^"]*:\*\))"/g) {
+      print "README.md:$.: permission rule $1 mixes * with a trailing :*, so Claude Code reads it as a literal prefix; end it with ** instead\n";
+      $bad = 1;
+    }
+    END { exit($bad ? 1 : 0) }
+  ' README.md || status=1
+fi
 
 [ "$status" -eq 0 ] && echo "All checks passed."
 exit "$status"

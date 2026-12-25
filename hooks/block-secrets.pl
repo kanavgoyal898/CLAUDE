@@ -24,6 +24,9 @@ my @ALLOW_MARKERS = ('block-secrets: allow', 'no-secrets: allow');
 my @TOKENS = (
     [ 'private key'            => qr/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ ],
     [ 'AWS access key'         => qr/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ ],
+    # The secret key has no prefix, so it counts only right after its name, in the forms AWS
+    # writes: aws_secret_access_key = x, AWS_SECRET_ACCESS_KEY=x and "SecretAccessKey": "x".
+    [ 'AWS secret access key'  => qr/(?:aws_?)?secret_?access_?key["']?\s*[:=]\s*["']?[A-Za-z0-9\/+]{40}(?![A-Za-z0-9\/+])/i ],
     [ 'GitHub token'           => qr/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})/ ],
     [ 'Anthropic API key'      => qr/\bsk-ant-[A-Za-z0-9_-]{20,}/ ],
     [ 'OpenAI API key'         => qr/\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}/ ],

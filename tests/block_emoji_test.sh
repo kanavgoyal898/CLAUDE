@@ -103,6 +103,8 @@ fresh r6g; expect 2 "a --body-file from \$(mktemp) blocks"        "F=\$(mktemp);
            expect 2 "a commit -F from \$(mktemp) blocks"          "F=\$(mktemp); git commit --allow-empty -F \$F"
 fresh r6h; expect 2 "an emoji in a body file the command writes is blocked" "cat > $tmp/new.md <<'EOF'"$'\n'"done $rocket"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new.md"
            expect 0 "a clean body file the command writes runs"   "cat > $tmp/new2.md <<'EOF'"$'\n'"done"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new2.md"
+fresh r6i; printf 'done %s\n' "$rocket" > "$repo/notes.md"
+           expect 2 "an emoji in a gist file is blocked"          "gh gist create notes.md"
 fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
 fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
            git -C "$repo" config diff.relative true

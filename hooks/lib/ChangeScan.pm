@@ -14,8 +14,18 @@ use BashCommand;
 use Encode qw(decode);
 use File::Spec;
 use File::Basename qw(basename);
+use File::Glob qw(bsd_glob);
 
 my %GH_TEXT_ACTIONS = map { $_ => 1 } qw(create edit comment review merge);
+# Options that take a value, for the gh commands that publish files, so the value is not read
+# as a file. Every other option is a flag.
+my %PUBLISH_VALUE = (
+    'release create' => { map { $_ => 1 } qw(-n --notes -F --notes-file -t --title --target
+                          --discussion-category --notes-start-tag -R --repo) },
+    'release upload' => { map { $_ => 1 } qw(-R --repo) },
+    'gist create'    => { map { $_ => 1 } qw(-d --desc -f --filename) },
+    'gist edit'      => { map { $_ => 1 } qw(-d --desc -f --filename -r --remove) },
+);
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
 
 # git commit options whose value follows, so the value is not read as a pathspec.
@@ -95,7 +105,8 @@ sub is_gh_text {
     return 1 if $w[1] eq 'api';
     return 0 unless @w >= 3;
     return $GH_TEXT_ACTIONS{$w[2]} if $w[1] eq 'pr' || $w[1] eq 'issue';
-    return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit');
+    return 1 if $w[1] eq 'gist' && ($w[2] eq 'create' || $w[2] eq 'edit');
+    return $w[1] eq 'release' && ($w[2] eq 'create' || $w[2] eq 'edit' || $w[2] eq 'upload');
 }
 
 # The words and every file the command reads its text from: --body-file or -F for pr and
@@ -118,6 +129,64 @@ sub scan_gh {
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
         else { scan_file($s, $file, $cmd, "the file $file") }
+    }
+    scan_published($s, $cmd) if !$api && $PUBLISH_VALUE{"$w[1] $w[2]"};
+}
+
+# The files gh release create and upload attach, and the files gh gist create and gist edit
+# --add share. Each one gets the file check, which finds secret files by name, on the path
+# as written, so a file the command has not made yet is still checked. A gist's text is
+# public gh text, read like a body file, so a test file's allow marker does not count there,
+# and a gist from stdin is checked through the whole command. A release asset may end in
+# #label. Globs and {a,b} lists are expanded here, because the hook runs before the shell
+# does it; ** is blocked, because zsh and bsd_glob read it differently.
+sub scan_published {
+    my ($s, $cmd) = @_;
+    my @w = @{ $cmd->{words} };
+    my $value = $PUBLISH_VALUE{"$w[1] $w[2]"};
+    my $gist = $w[1] eq 'gist';
+    my (@paths, @args);
+    my $options = 1;
+    for (my $j = 3; $j < @w; $j++) {
+        my $arg = $w[$j];
+        if ($options && $arg eq '--') { $options = 0; next }
+        if ($options && ($arg eq '-a' || $arg eq '--add')) { push @paths, $w[++$j] if defined $w[$j + 1]; next }
+        if ($options && $arg =~ /^(?:-a|--add=)(.+)$/s) { push @paths, $1; next }
+        if ($options && $arg =~ /^-./) { $j++ if $value->{$arg}; next }  # --x=y and -xy hold their value
+        push @args, $arg;
+    }
+    shift @args if $w[1] eq 'release' || $w[2] eq 'edit';   # the tag, or the gist id
+    push @paths, @args;
+    if ($gist && ($w[2] eq 'create' && !@paths || grep { $_ eq '-' } @paths)) {
+        # Text another command pipes in cannot be read here; a heredoc or echo is in the command.
+        $s->{on}{unknown}->('a gist piped in from another command; write it to a file first')
+            if $s->{command} =~ /(?<![|])\|(?![|])/;
+        $s->{on}{text}->('the gist from stdin', $s->{command});
+    }
+    for my $word (@paths) {
+        next if $word eq '-';
+        my $path = BashCommand::expand($word, $cmd->{vars});
+        if (!defined $path) { $s->{on}{unknown}->("the file $word"); next }
+        $path =~ s/#.*\z//s unless $gist;
+        if ($path =~ m{(?:^|/)\*\*(?:/|\z)}) { $s->{on}{unknown}->("the files $path, since ** expands differently in each shell"); next }
+        my @files = ($path);
+        if ($path =~ /[*?[{]/) {
+            my $base = $cmd->{dir};
+            if (!defined $base && !File::Spec->file_name_is_absolute($path)) { $s->{on}{unknown}->("the files $path"); next }
+            # Glob only the argument: the folder's own name may hold [ or *.
+            (my $quoted = $base // '') =~ s/([\\*?[\]{}])/\\$1/g;
+            my @found = bsd_glob(File::Spec->file_name_is_absolute($path) ? $path : "$quoted/$path");
+            @files = @found if @found;
+        }
+        for my $file (@files) {
+            $s->{on}{file}->($file);
+            if ($gist) { scan_file($s, $file, $cmd, "the gist file $file"); next }
+            # A text asset is published as it is, so check its text too; binaries decode to undef.
+            my $abs = BashCommand::resolve($cmd->{dir}, $file, {});
+            next unless defined $abs && -f $abs && -s $abs <= $MAX_UNTRACKED_BYTES;
+            my $text = decode_text(read_raw($abs) // '');
+            $s->{on}{text}->("the release asset $file", $text) if defined $text;
+        }
     }
 }
 

@@ -109,6 +109,15 @@ expect 2 "a ) in a comment does not end a subshell"      on-feature "(cd $tmp/on
 expect 2 'parens inside ${ } do not undo a cd'           on-feature "y=\${x//(/}; cd $tmp/on-main; z=\${x//)/}; git commit -m x"
 expect 2 "a case after ! is still checked"               on-feature "( cd $tmp/on-main; ! case a in b) :;; esac; git commit -m x )"
 expect 2 "a comment with ( and ) does not undo a cd"     on-feature "# step (1"$'\n'"cd $tmp/on-main"$'\n'"# done)"$'\n'"git commit -m x"
+# Second review round on #37: an unmatched ( inside a subshell, and many subshells.
+expect 2 'a ( in ${ } does not hide the outer folder'     on-main    "(cd $tmp/on-feature; echo \${x//(/}); git commit -m x"
+expect 2 "a ( in a comment does not hide the outer folder" on-main   "(cd $tmp/on-feature # see (1"$'\n'"); git commit -m x"
+many_cd=''; many_var=''; for i in $(seq 1 30); do mkdir -p "$tmp/d$i"; many_cd+="(cd $tmp/d$i); "; many_var+="(V$i=1); "; done
+start=$SECONDS
+expect 2 "30 subshells with a cd still block quickly"   on-feature "${many_cd}cd $tmp/on-main && git commit -m x"
+expect 2 "30 subshells with a variable still block"     on-main    "${many_var}git commit -m x"
+if [ $((SECONDS - start)) -le 5 ]; then echo "ok   30 subshells take under 5 s"
+else echo "FAIL 30 subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

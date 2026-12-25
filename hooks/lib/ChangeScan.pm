@@ -141,15 +141,18 @@ sub scan_commit {
     my $wide = $all || $s->{add_all};                   # unstaged changes are about to be staged
     my @named = (@{ $s->{add_paths} }, @commit_paths);
 
+    # One git call per named path: a path outside this repo, such as one resolved in another
+    # folder the command may be in, makes git fail, and must not hide the paths that are in it.
     if ($has_head) {
         scan_diff($s, \@where, $top, $wide ? 'worktree' : 'index', 'HEAD', $wide ? 'HEAD' : '--cached');
-        scan_diff($s, \@where, $top, 'worktree', 'HEAD', 'HEAD', '--', @named) if @named && !$wide;
+        if (!$wide) { scan_diff($s, \@where, $top, 'worktree', 'HEAD', 'HEAD', '--', $_) for @named }
     } else {
         scan_diff($s, \@where, $top, 'index', undef, '--cached');
-        scan_diff($s, \@where, $top, 'worktree', 'index', '--', ($wide ? () : @named)) if $wide || @named;
+        if ($wide) { scan_diff($s, \@where, $top, 'worktree', 'index', '--') }
+        else       { scan_diff($s, \@where, $top, 'worktree', 'index', '--', $_) for @named }
     }
     scan_untracked($s, $top, $s->{add_force}) if $s->{add_all};
-    scan_untracked($s, $top, $s->{add_force}, @{ $s->{add_paths} }) if @{ $s->{add_paths} };
+    scan_untracked($s, $top, $s->{add_force}, $_) for @{ $s->{add_paths} };
 }
 
 # Decode file bytes as scripts/check.sh does: UTF-16 or UTF-32 when a byte order mark says

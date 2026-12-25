@@ -15,6 +15,11 @@ my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! i
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 
+# The most folders a command is checked in after subshells; past it the folder is unknown.
+use constant MAX_STATES => 16;
+# A variable value that expand() cannot resolve, so a path built from it is unknown.
+use constant UNKNOWN_VALUE => '$(unknown)';
+
 # The Bash command and its folder from the hook input on stdin, or nothing for any other
 # input. Unreadable input must never block every command.
 sub read_input {
@@ -33,23 +38,30 @@ sub read_input {
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
 #
 # A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
-# tell a subshell's ) from another ), such as a case pattern or a comment, so at each ) it
-# keeps both the state from before the ( and the state inside it. Each later command is
-# returned once for each state kept, so a wrong ) can make the hooks check more, never less.
+# tell a subshell's ) from another ), such as a case pattern, a comment or ${x//(/}, so at
+# each ) it keeps every folder the command may be in: the one inside and each one saved by
+# a ( still open. A command is returned once for each folder, so a misread ) or ( can make
+# the hooks check more, never less. A variable whose values differ there becomes unknown.
 sub commands {
     my ($command, $dir) = @_;
-    my @states = ({ dir => $dir, prev => $dir, vars => {} });
+    my @states = ({ dir => $dir, prev => $dir });
+    my %vars;
     my (@saved, @out);
     for my $seg (segments($command)) {
-        if ($seg->{open}) { push @saved, [map { copy_state($_) } @states]; next }
-        if ($seg->{close}) { @states = unique_states(@{ pop @saved }, @states) if @saved; next }
+        if ($seg->{open}) { push @saved, { states => [map { {%$_} } @states], vars => {%vars} }; next }
+        if ($seg->{close}) {
+            next unless @saved;
+            my $closed = pop @saved;
+            my @kept = ($closed, @saved);
+            @states = merge_states(@states, map { @{ $_->{states} } } @kept);
+            %vars = merge_vars(\%vars, map { $_->{vars} } @kept);
+            next;
+        }
         my @w = @{ $seg->{words} };
-        my %assign;
         while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
-            $assign{$1} = $2;
+            $vars{$1} = $2;
             shift @w;
         }
-        $_->{vars} = { %{ $_->{vars} }, %assign } for @states;
         while (@w && $WRAPPERS{$w[0]}) {
             my $wrapper = shift @w;
             shift @w while $wrapper eq 'env' && @w && ($w[0] =~ /^-/ || $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/);
@@ -60,31 +72,47 @@ sub commands {
             shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
             my $target = $w[0] // $ENV{HOME};
             for my $st (@states) {
-                my $new = $target eq '-' ? $st->{prev} : resolve($st->{dir}, $target, $st->{vars});
+                my $new = $target eq '-' ? $st->{prev} : resolve($st->{dir}, $target, \%vars);
                 ($st->{prev}, $st->{dir}) = ($st->{dir}, $new);
             }
-            @states = unique_states(@states);
+            @states = merge_states(@states);
             next;
         }
         # Words are only ever removed from the front, so the flags of the rest are the last ones.
         my @expands = @{ $seg->{expands} }[-@w .. -1];
         push @out, map { { words => [@w], expands => [@expands], heredoc => $seg->{heredoc},
-                           dir => $_->{dir}, vars => { %{ $_->{vars} } } } } @states;
+                           dir => $_->{dir}, vars => {%vars} } } @states;
     }
     return @out;
 }
 
-sub copy_state { my ($st) = @_; return { %$st, vars => { %{ $st->{vars} } } } }
-
-# Drop states that are the same in folder, cd - folder and variables.
-sub unique_states {
-    my (%seen, @out);
+# One state per folder. Two states in one folder with different cd - folders keep an unknown
+# one. Past MAX_STATES the folder is unknown, which the hooks treat as a repo they cannot
+# check, so a long command stays fast and still fails closed.
+sub merge_states {
+    my (%by_dir, @order);
     for my $st (@_) {
-        my $v = $st->{vars};
-        my $key = join "\0", map({ $_ // "\0undef" } $st->{dir}, $st->{prev}), map { "$_=$v->{$_}" } sort keys %$v;
-        push @out, $st unless $seen{$key}++;
+        my $key = $st->{dir} // "\0";
+        if (my $have = $by_dir{$key}) {
+            $have->{prev} = undef unless ($have->{prev} // "\0") eq ($st->{prev} // "\0");
+            next;
+        }
+        push @order, $by_dir{$key} = { %$st };
     }
-    return @out;
+    return @order <= MAX_STATES ? @order : (@order[0 .. MAX_STATES - 2], { dir => undef, prev => undef });
+}
+
+# Variables as one map: a name with different values in the states merged is unknown.
+sub merge_vars {
+    my ($vars, @others) = @_;
+    my %out = %$vars;
+    for my $o (@others) {
+        for my $name (keys %$o) {
+            $out{$name} = UNKNOWN_VALUE unless defined $out{$name} && $out{$name} eq $o->{$name};
+        }
+        $out{$_} = UNKNOWN_VALUE for grep { !exists $o->{$_} } keys %out;
+    }
+    return %out;
 }
 
 # Split a command into simple commands, each { words => [unquoted words], expands => [flags],

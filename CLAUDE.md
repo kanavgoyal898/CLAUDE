@@ -133,6 +133,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
   - `TASKS.md`: the committed backlog, as `[ ]` and `[x]` items. Update it in the same PR as the work.
   - `LOG.md`: a dated entry in each PR a session opens: what was done, what was learned, what failed. Skip it when a session opens no PR.
   - Add new entries to `TASKS.md` and `LOG.md` at the end. When parallel PRs conflict there, keep both sides.
+- Start each new repo file from the templates in `$(dirname "$(readlink ~/.claude/CLAUDE.md)")/templates`. When that link is missing, use https://github.com/kanavgoyal898/CLAUDE/tree/main/templates. Never overwrite a file the repo already has, rename `gitignore` to `.gitignore`, and fill in every placeholder.
 - Record each consequential decision in `docs/decisions/NNNN-title.md`: context, options, the choice and why. Link it from the PR.
 - An app that logs has `docs/logging.md`: format, levels and where logs go. Never log secrets or personal data.
 

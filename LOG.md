@@ -19,3 +19,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
 - Learned: issue forms reject duplicate field ids. I checked for them by hand with `ruby -ryaml`; no repo check does it.
 - Failed: nothing.
+
+## 2026-12-25: Point CLAUDE.md to templates (#14)
+
+- Done: CLAUDE.md now tells Claude to start new repo files from `templates/`, found through the `~/.claude/CLAUDE.md` symlink, with the GitHub folder as a fallback.
+- Learned: the symlink is not installed on this machine yet, so until it is, Claude will use the GitHub fallback.
+- Failed: nothing.

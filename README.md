@@ -15,7 +15,7 @@ My global instructions for [Claude Code](https://claude.com/claude-code). It fol
 | Ask me first | Actions that need explicit approval |
 | Testing | Test-first, unit / integration / system scope, deterministic tests |
 | Code design | Pure core, thin edges, untrusted input, atomic writes, readable CLI output, config examples, pinned dependencies |
-| Documentation | README and CI in every repo, `AGENTS.md` as the source of project instructions, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, decision records, logging guide |
+| Documentation | README and CI in every repo, `AGENTS.md` as the source of project instructions, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, decision records, logging guide, starting files from `templates/` |
 | Writing style | No emoji, results first, real numbers, no unverified claims |
 | Long sessions | Task lists, subagents, `HANDOFF.md` between sessions |
 | Environment | macOS and zsh gotchas, `gh` setup |

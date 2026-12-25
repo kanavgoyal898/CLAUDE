@@ -1,0 +1,190 @@
+package BashCommand;
+# Shared parsing for the Claude Code hooks in hooks/: read the PreToolUse input, split a Bash
+# command into simple commands, follow cd and variables, and parse git's global options.
+# It reads the command as text and runs nothing from it.
+use strict;
+use warnings;
+use JSON::PP qw(decode_json);
+use Cwd qw(getcwd);
+use File::Spec;
+use File::Basename qw(basename);
+
+# Words that run the command after them, so `exec git commit` is still a git commit.
+my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! if then else elif do while until);
+
+# git global options that take a separate value, so the value is not read as the subcommand.
+my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
+
+# The Bash command and its folder from the hook input on stdin, or nothing for any other
+# input. Unreadable input must never block every command.
+sub read_input {
+    my $raw = do { local $/; <STDIN> } // '';
+    my $input = eval { decode_json($raw) };
+    return unless ref $input eq 'HASH' && ($input->{tool_name} // '') eq 'Bash';
+    my $command = $input->{tool_input}{command};
+    return unless defined $command && length $command;
+    return ($command, $input->{cwd} // getcwd());
+}
+
+# Each simple command as { words => [...], heredoc => text, dir => folder or undef,
+# vars => {...} }, with assignments and wrapper words removed and cd applied. heredoc holds
+# the bodies of heredocs the command reads. dir is undef once a cd goes somewhere the hook
+# cannot know.
+sub commands {
+    my ($command, $dir) = @_;
+    my $prev_dir = $dir;
+    my %vars;
+    my @out;
+    for my $seg (segments($command)) {
+        my @w = @{ $seg->{words} };
+        while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
+            $vars{$1} = $2;
+            shift @w;
+        }
+        while (@w && $WRAPPERS{$w[0]}) {
+            my $wrapper = shift @w;
+            shift @w while $wrapper eq 'env' && @w && ($w[0] =~ /^-/ || $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/);
+        }
+        next unless @w;
+        if ($w[0] eq 'cd') {
+            shift @w;
+            shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
+            my $target = $w[0] // $ENV{HOME};
+            my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
+            ($prev_dir, $dir) = ($dir, $new);
+            next;
+        }
+        push @out, { words => \@w, heredoc => $seg->{heredoc}, dir => $dir, vars => {%vars} };
+    }
+    return @out;
+}
+
+# Split a command into simple commands, each { words => [unquoted words], heredoc => text }.
+# Separators count only outside quotes. Top-level heredoc bodies are not read as commands:
+# each body is kept as text on the command that reads it.
+sub segments {
+    my ($s) = @_;
+    my (@segments, @heredocs);
+    my $cur = { words => [], heredoc => '' };
+    my ($word, $in_word) = ('', 0);
+    my $finish_word = sub { push @{ $cur->{words} }, $word if $in_word; ($word, $in_word) = ('', 0) };
+    my $finish_segment = sub {
+        $finish_word->();
+        push @segments, $cur if @{ $cur->{words} };
+        $cur = { words => [], heredoc => '' };
+    };
+    my $i = 0;
+    my $n = length $s;
+    while ($i < $n) {
+        my $c = substr($s, $i, 1);
+        if ($c eq "'") {
+            my $end = index($s, "'", $i + 1);
+            $end = $n if $end < 0;
+            $word .= substr($s, $i + 1, $end - $i - 1);
+            $in_word = 1;
+            $i = $end + 1;
+        } elsif ($c eq '"') {
+            $i++;
+            while ($i < $n && substr($s, $i, 1) ne '"') {
+                my $d = substr($s, $i, 1);
+                if ($d eq '\\' && $i + 1 < $n) { $word .= substr($s, $i + 1, 1); $i += 2; next }
+                $word .= $d;
+                $i++;
+            }
+            $in_word = 1;
+            $i++;
+        } elsif ($c eq '\\' && $i + 1 < $n) {
+            my $next = substr($s, $i + 1, 1);
+            $word .= $next unless $next eq "\n";
+            $in_word = 1 unless $next eq "\n";
+            $i += 2;
+        } elsif (substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
+            push @heredocs, [$2, $cur];                  # the body starts after this line
+            $i += length $&;
+        } elsif ($c eq "\n") {
+            $finish_segment->();
+            $i++;
+            for my $h (@heredocs) {                     # skip each body up to its end line
+                my ($delim, $owner) = @$h;
+                my $rest = substr($s, $i);
+                if ($rest =~ /^(.*?)^\t*\Q$delim\E[ \t]*(?:\n|\z)/ms) { $owner->{heredoc} .= $1; $i += length $& }
+                else { $owner->{heredoc} .= $rest; $i = $n }
+            }
+            @heredocs = ();
+        } elsif ($c =~ /[;&|()]/) {
+            $finish_segment->();
+            $i++;
+        } elsif ($c =~ /\s/) {
+            $finish_word->();
+            $i++;
+        } else {
+            $word .= $c;
+            $in_word = 1;
+            $i++;
+        }
+    }
+    $finish_segment->();
+    return @segments;
+}
+
+# Expand ~ and $NAME from earlier assignments or the environment. undef means the path
+# depends on something the hook cannot know, such as $(mktemp -d).
+sub expand {
+    my ($path, $vars) = @_;
+    $path =~ s{^~(?=/|$)}{$ENV{HOME} // '~'}e;
+    $path =~ s/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/
+        my $name = $1 \/\/ $2; $vars->{$name} \/\/ $ENV{$name} \/\/ "\0"/ge;
+    return undef if $path =~ /[\0\$`]/;
+    return $path;
+}
+
+sub resolve {
+    my ($base, $path, $vars) = @_;
+    return undef unless defined $base;
+    $path = expand($path, $vars);
+    return undef unless defined $path;
+    return File::Spec->file_name_is_absolute($path) ? $path : File::Spec->catdir($base, $path);
+}
+
+sub is_git { my ($cmd) = @_; return basename($cmd->{words}[0]) eq 'git' }
+
+# Parse git's global options for one command. Returns { sub, rest => [...], where => [...],
+# name, unknown }. where holds the git arguments that select the repo; it is empty when
+# the folder is not there. unknown is true when the repo depends on a value only the shell knows.
+sub git_parts {
+    my ($cmd) = @_;
+    my @args = @{ $cmd->{words} }[1 .. $#{ $cmd->{words} }];
+    my ($repo, $vars) = ($cmd->{dir}, $cmd->{vars});
+    my ($git_dir, $sub);
+    while (@args) {
+        my $arg = shift @args;
+        if ($arg eq '-C')                { $repo = resolve($repo, shift(@args) // '.', $vars); next }
+        if ($arg =~ /^-C(.+)$/s)         { $repo = resolve($repo, $1, $vars); next }
+        if ($arg eq '--git-dir')         { $git_dir = resolve($repo, shift(@args) // '.', $vars) // "\0"; next }
+        if ($arg =~ /^--git-dir=(.*)$/s) { $git_dir = resolve($repo, $1, $vars) // "\0"; next }
+        if ($GIT_OPTS_WITH_VALUE{$arg})  { shift @args; next }
+        next if $arg =~ /^-/;
+        $sub = $arg;
+        last;
+    }
+    my $unknown = !defined $repo || (defined $git_dir && $git_dir eq "\0");
+    my @where = $unknown ? () : defined $git_dir ? ("--git-dir=$git_dir") : -d $repo ? ('-C', $repo) : ();
+    return { sub => $sub, rest => \@args, where => \@where, name => $git_dir // $repo, unknown => $unknown,
+             dir => $repo, vars => $vars };
+}
+
+# Run git with fixed arguments and return its output; git's own errors are not for Claude.
+sub git_out {
+    my ($where, @args) = @_;
+    open(my $saved_err, '>&', \*STDERR) or return '';
+    open(STDERR, '>', File::Spec->devnull) or return '';
+    my $ok = open(my $fh, '-|', 'git', @$where, @args);
+    open(STDERR, '>&', $saved_err);
+    return '' unless $ok;
+    local $/;
+    my $out = <$fh> // '';
+    close $fh;
+    return $out;
+}
+
+1;

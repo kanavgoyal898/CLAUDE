@@ -45,9 +45,17 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 - `git commit` while the repo is on `main` or `master`
 - `git push` that would update `main` or `master`, including `HEAD:main`, `+x:main` and `--mirror`
 
-It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. It reads quotes and heredocs, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch. It needs only Perl, which macOS and Linux include.
+It follows `cd <dir>`, `cd -`, `git -C <dir>`, `--git-dir` and variables set earlier in the command, so it checks the repo the command acts on. It reads quotes and heredocs, so multi-line commit messages are checked, and it looks past `(`, `exec`, `command` and `env`. When a path depends on something only the shell knows, such as `$(mktemp -d)`, it blocks the commit and asks for an absolute path. When it blocks, Claude sees why and is told to create a feature branch.
 
-To turn it on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
+`hooks/no-emoji.pl` backs up the rule "no emoji anywhere". It uses the same emoji test as `scripts/check.sh`, so text symbols such as check marks and arrows pass. It blocks:
+
+- `git commit` when the message has an emoji: `-m`, a heredoc, or a `-F` file. Only the commit command and its heredoc are checked, so an emoji in another part of the same command, such as an `echo`, does not block it.
+- `git commit` when a line it adds has an emoji. Lines already in the repo don't count. When the same command runs `git add`, it also checks the unstaged and untracked changes that add will stage: the named paths, or the whole repo for `git add -A`. With `-a` or a pathspec, the commit itself checks unstaged changes. UTF-16 and UTF-32 files with a byte order mark are checked too.
+- `gh pr` and `gh issue` create, edit, comment, review and merge when their text or `--body-file` has an emoji
+
+When it blocks, it names the file, the line and the code point. Both hooks share their command parsing in `hooks/lib/BashCommand.pm` and need only Perl, which macOS and Linux include.
+
+To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
 ```json
 {
@@ -55,14 +63,17 @@ To turn it on, add this to `~/.claude/settings.json`, using the absolute path of
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" }]
+        "hooks": [
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/guard-main.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/no-emoji.pl" }
+        ]
       }
     ]
   }
 }
 ```
 
-The hook reads the command as text, so an alias or a script that runs git can get past it. Branch protection on GitHub is the backstop: `main` here requires a PR and passing checks.
+The hooks read the command as text, so an alias or a script that runs git can get past them. For `main`, branch protection on GitHub is the backstop: it requires a PR and passing checks. For emoji, `scripts/check.sh` runs in CI on every PR.
 
 ## Templates
 
@@ -107,10 +118,11 @@ MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream 
 
 ## Checks
 
-CI runs `scripts/check.sh` and the hook tests on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and the tests for both hooks on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 200 lines or any tracked text file contains an emoji. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 tests/check_test.sh
 tests/guard_main_test.sh
+tests/no_emoji_test.sh
 scripts/check.sh
 ```

@@ -20,4 +20,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tests/check_test.sh
       - run: tests/guard_main_test.sh
+      - run: tests/no_emoji_test.sh
       - run: scripts/check.sh

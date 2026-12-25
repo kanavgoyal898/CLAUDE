@@ -47,7 +47,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 ## Claude Code skills and agents
 
 - Check the capabilities available in the current session. Use relevant Anthropic-bundled skills, built-in subagents, and already-installed Anthropic plugin skills or agents when the task fits; follow their instructions.
-- Hand role-specific work to the matching agent in `~/.claude/agents`: product manager, architect, frontend, backend, database, AI/ML and infrastructure engineers, researcher, QA, code reviewer, security engineer. They return reports; git, PRs and questions for me stay in the main session.
+- Hand role-specific work to the matching agent in `~/.claude/agents`: architect, frontend, backend, database, AI/ML and infrastructure engineers, researcher, QA, code reviewer, security engineer. They return reports; git, PRs and questions for me stay in the main session.
 - Rules in this file say what must be true; Workflows give the order of steps and their owners; hooks and permission rules enforce what a script can check; skills in `~/.claude/skills` hold the procedures the main session runs; agents do isolated work and report. Where a rule names a skill, follow that skill for the steps.
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
@@ -59,7 +59,7 @@ Each workflow gives the order of steps for one kind of task and names who owns e
 
 ### New feature
 
-1. Agree on scope, what is left out, and the checks that prove it works. Owner: `product-manager`.
+1. Agree on scope, what is left out, and the checks that prove it works. Owner: the `scope` skill.
 2. Plan the files, the approach and the split into small PRs, with diagrams where they help. Owner: `software-architect`, or `research-scientist` first when the approach is uncertain. Once I approve a plan, work through it without asking at each step.
 3. Branch. Write failing tests for the smallest end-to-end slice, make them pass, then extend. Owner: the matching engineer agent.
 4. Run the full check. QA it yourself as a user would: the main flow, bad input, edge cases. For UI, look at it in a real browser at narrow and wide sizes, check keyboard use, labels and WCAG AA contrast, follow the repo's design system, and list what you checked in the PR. Save screenshots locally and tell me where, so I can add them. Owner: `qa-engineer`; `frontend-engineer` for the browser checks.
@@ -90,7 +90,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Prefer short, concrete sentences, active voice, and consistent terms. Use an ASD-STE100-inspired style when it improves clarity, but preserve technical nuance and don't claim strict compliance.
 - Choose the format that best supports understanding: prose for simple answers, diagrams for relationships or workflows, and interactive HTML, animation, or video when exploration or motion adds real value. Create custom artifacts when requested or meaningfully more useful; keep them accessible, accurate, and proportionate.
 - Never embed API keys in generated artifacts or source code. Use environment variables or secret storage, and follow the approval rule before paid API calls.
-- When I ask "What's next?", give two to four concrete options ranked, with a recommendation.
+- When I ask "What's next?", give two to four concrete options ranked, with a recommendation, using the `scope` skill.
 
 ## Git and GitHub
 

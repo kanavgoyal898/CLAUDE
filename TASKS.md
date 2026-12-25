@@ -20,7 +20,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] Skills inventory: a SessionStart hook that compares installed skills (skills tool lock file, `~/.claude/skills`, plugin manifests) with a committed `skills.json`, offers a PR for new Anthropic skills and warns about third-party ones. Open: whether to list skills synced from claude.ai, and whether to warn or block on a third-party skill
 - [x] Skills folder, skill check, `handoff` skill and SessionStart hook; owners in each workflow step; decision record on rules, workflows, hooks, skills and agents (#27)
 - [x] `bootstrap` skill: new repo from templates, private remote, CI, Dependabot, branch protection, squash-only merges and branch auto-delete (#29)
-- [ ] `scope` skill, replacing the `product-manager` agent
+- [x] `scope` skill, replacing the `product-manager` agent (#30)
 - [ ] `pr` skill and `pr-log.pl` hook that blocks `gh pr create` without a `LOG.md` change
 - [ ] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge
 - [ ] `release` skill: SemVer, ask before tagging, install and run the published release

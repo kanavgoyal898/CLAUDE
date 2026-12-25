@@ -22,6 +22,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `skills/` with the `handoff` skill, and `hooks/handoff.pl`, a SessionStart hook that points a new session to an untracked `HANDOFF.md`, with 20 tests run in CI. `scripts/check.sh` now checks each skill folder for a `SKILL.md` with a matching name and a description of 1 to 1024 characters, with 11 new tests. Decision 0001 splits guidance between rules, workflows, hooks, skills and agents, and each workflow step in `CLAUDE.md` names its owner (#27).
 - README section "What's in this repo" that defines hooks, skills, agents and templates and lists each one (#28).
 - `bootstrap` skill: sets up a new repo, or adds missing standard files, from `templates/` without overwriting, then a private HTTPS remote, squash-only merges and branch protection after approval. `CLAUDE.md` now points to it for repo setup and templates (#29).
+- `scope` skill: turns a goal into agreed scope by asking the user, with runnable acceptance checks and a ranked PR split, and answers "What's next?". It replaces the `product-manager` agent, which is removed, so `agents/` holds 10 subagents (#30).
 
 ### Changed
 

@@ -33,14 +33,14 @@ Everything here is custom-made for this setup. Each kind has one job; [Rules, wo
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
 | `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `handoff.pl` makes the next session pick it up |
+| `scope` | Turns a goal into agreed scope by asking you: problem, in and out, runnable acceptance checks, and a ranked PR split with an owner each, added to `TASKS.md`. Answers "What's next?". Replaced the `product-manager` agent |
 
-Planned, one PR each, in `TASKS.md`: `scope` (replaces the `product-manager` agent), `pr`, `merge`, `release`, `upgrade`.
+Planned, one PR each, in `TASKS.md`: `pr`, `merge`, `release`, `upgrade`.
 
 ### Agent list
 
 | Agent | What it does |
 | --- | --- |
-| `product-manager` | Turns a goal into scope, acceptance criteria and a ranked backlog; answers "What's next?" |
 | `software-architect` | Designs changes that span packages or alter an API, protocol or data model; writes decision records |
 | `frontend-engineer` | Builds and fixes UI, with accessibility and real-browser checks |
 | `backend-engineer` | Builds and fixes APIs, business logic, jobs, integrations, CLIs and MCP servers |
@@ -101,11 +101,10 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Subagents
 
-`agents/` holds 11 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
+`agents/` holds 10 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
 | Agent | Use it for |
 | --- | --- |
-| `product-manager` | Scope, acceptance criteria, ranked backlog, "What's next?", specs and updates |
 | `software-architect` | Designs that span packages or change an API, protocol or data model; decision records |
 | `frontend-engineer` | UI, accessibility, browser checks |
 | `backend-engineer` | APIs, business logic, jobs, integrations, CLIs, MCP servers |
@@ -131,8 +130,8 @@ A new feature usually flows like this. Small changes skip the steps they don't n
 
 ```mermaid
 flowchart LR
-  U[User request] --> PM[product-manager: scope and checks]
-  PM --> R{Approach uncertain?}
+  U[User request] --> SC[scope skill, main session: scope and checks]
+  SC --> R{Approach uncertain?}
   R -- yes --> RS[research-scientist]
   RS --> SA
   R -- no --> SA[software-architect: plan and PR split]
@@ -176,6 +175,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 | --- | --- |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
 | `handoff` | Writes `HANDOFF.md` at the repo root when you stop or context runs low, and keeps it out of git. The `handoff.pl` hook makes the next session pick it up |
+| `scope` | Turns a goal into agreed scope by asking you, the step a subagent cannot do: the problem, what is in and left out, risks, acceptance checks written as `step -> verify: check`, and a ranked split into small PRs with an owner each. After you agree, it adds the PRs to `TASKS.md` on the first PR's branch. It also answers "What's next?" from `TASKS.md`, `LOG.md`, open PRs and issues. Status updates and specs for other people go to the bundled `doc-coauthoring` and `internal-comms` skills |
 
 `~/.claude/skills` is a real folder that holds other installed skills, so link each skill on its own rather than the whole folder. Run this with `REPO_DIR` set as in Install, then start a new session:
 

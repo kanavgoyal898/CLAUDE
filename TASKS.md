@@ -31,3 +31,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] Bash parser: a `cd` inside `( ... )` must not change the folder for later commands (#37)
 - [ ] Content hooks: scan `gh api` body fields and `gh release` notes, which the merge skill's fallback uses
 - [ ] `CLAUDE.md`: list `test:`, which the commit hook and `.gitmessage` allow
+- [ ] Bash parser: a `cd` inside a pipeline part or a `&` job carries over to later commands, as `( )` did before #37

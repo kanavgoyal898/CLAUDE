@@ -6,8 +6,8 @@ package ChangeScan;
 #   text => sub { my ($what, $text) = @_ }        a message, a gh text or a message file
 #   line => sub { my ($file, $n, $line) = @_ }    a line the commit adds
 #   file => sub { my ($file) = @_ }               a file the commit adds or changes
-#   unknown => sub { my ($what) = @_ }           a commit whose repo the hook cannot tell, so its
-#                                                 changes cannot be read; it blocks if left out
+#   unknown => sub { my ($what) = @_ }           a commit or a file the hook cannot find, so it
+#                                                 cannot be read; it blocks if left out
 use strict;
 use warnings;
 use BashCommand;
@@ -55,10 +55,10 @@ sub scan {
 sub block_unknown {
     my ($what) = @_;
     my $hook = basename($0, '.pl');
-    print STDERR "Blocked by $hook: cannot tell which repo \"$what\" runs in, so its changes cannot\n",
-        "be checked. A path in the command depends on a value only the shell knows, such as\n",
-        "\$(mktemp -d), or a subshell changed the folder. Run the commit as its own command, or\n",
-        "with the repo's absolute path: cd /abs/path or git -C /abs/path.\n";
+    print STDERR "Blocked by $hook: cannot check $what. A path in the command depends on a value\n",
+        "only the shell knows, such as \$(mktemp -d), or a subshell changed the folder or a variable.\n",
+        "Run the command on its own, or use absolute paths: cd /abs/path, git -C /abs/path, or an\n",
+        "absolute --body-file or -F file.\n";
     exit 2;
 }
 
@@ -99,12 +99,7 @@ sub scan_gh {
         elsif ($w[$j] =~ /^--body-file=(.*)$/s)         { $file = $1 }
         next unless defined $file;
         if ($file eq '-') { $s->{on}{text}->($what, $s->{command}) }  # piped in: check all of it
-        else {
-            # A relative file in an unknown folder cannot be found, so fail closed.
-            $s->{on}{unknown}->("gh $w[1] $w[2]")
-                if !defined $cmd->{dir} && !defined BashCommand::resolve(undef, $file, $cmd->{vars});
-            scan_file($s, $file, $cmd, "the body file $file");
-        }
+        else { scan_file($s, $file, $cmd, "the body file $file") }
     }
 }
 
@@ -147,7 +142,7 @@ sub scan_commit {
     }
 
     my @where = @{ $git->{where} };
-    $s->{on}{unknown}->('git commit') if $git->{unknown};  # fail closed: its changes cannot be read
+    $s->{on}{unknown}->('the changes git commit adds') if $git->{unknown};  # fail closed: its changes cannot be read
     return unless @where;                               # not a repo: message only
     my @commit_paths;
     for my $path (@paths) {
@@ -195,6 +190,9 @@ sub read_raw {
 sub scan_file {
     my ($s, $path, $ctx, $what) = @_;
     my $file = BashCommand::resolve($ctx->{dir}, $path, $ctx->{vars});
+    # A file the subshell rule made unknown cannot be found, so fail closed.
+    $s->{on}{unknown}->($what)
+        if !defined $file && (!defined $ctx->{dir} || BashCommand::depends_on_unknown($path, $ctx->{vars}));
     return unless defined $file && -f $file;
     my $text = decode_text(read_raw($file) // '');
     $s->{on}{text}->($what, $text) if defined $text;

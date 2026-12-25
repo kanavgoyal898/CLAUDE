@@ -131,6 +131,8 @@ start=$SECONDS
 expect 2 "300 nested subshells still block"           on-feature "${deep}; git commit -m x"
 if [ $((SECONDS - start)) -le 5 ]; then echo "ok   300 nested subshells take under 5 s"
 else echo "FAIL 300 nested subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
+opens=''; closes=''; for i in $(seq 1 64); do opens+="( "; closes+=") "; done
+expect 2 "an absolute cd past the cap stays unknown"   on-feature "${opens}cd $tmp/on-main; ( cd $tmp/on-feature ); git commit -m x ${closes}"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

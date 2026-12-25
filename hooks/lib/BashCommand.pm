@@ -83,6 +83,7 @@ sub commands {
             shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
             my $target = $w[0] // $ENV{HOME};
             my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
+            $new = undef if $too_deep;                     # past the cap, even an absolute cd
             ($prev_dir, $dir) = ($dir, $new);
             next;
         }
@@ -92,6 +93,13 @@ sub commands {
                      vars => {%vars} };
     }
     return @out;
+}
+
+# True when a path uses a variable that the subshell rule made unknown.
+sub depends_on_unknown {
+    my ($path, $vars) = @_;
+    while ($path =~ /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g) { return 1 if ($vars->{$1} // '') eq UNKNOWN_VALUE }
+    return 0;
 }
 
 sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }

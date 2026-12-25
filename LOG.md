@@ -17,5 +17,5 @@ One entry for each PR a session opens, newest at the end.
 ## 2026-12-25: More detailed PR and issue templates (#13)
 
 - Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
-- Learned: issue forms reject duplicate field ids, so the YAML check now also tests for them.
+- Learned: issue forms reject duplicate field ids. I checked for them by hand with `ruby -ryaml`; no repo check does it.
 - Failed: nothing.

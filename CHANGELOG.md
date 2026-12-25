@@ -10,7 +10,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - MIT license (#5).
 - Rules for small PRs with a review stop, Mermaid diagrams, `/security-review`, repo files, config examples, dependency pinning and UI checks (#7-#9).
 - PR template and issue forms in `templates/` and `.github/` (#10).
-- Project doc templates: `AGENTS.md`, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, `SECURITY.md`, decision record and logging guide. This repo's own `CHANGELOG.md`, `TASKS.md`, `LOG.md` and `SECURITY.md`.
+- Project doc templates: `AGENTS.md`, `CHANGELOG.md`, `TASKS.md`, `LOG.md`, `SECURITY.md`, decision record and logging guide. This repo's own `CHANGELOG.md`, `TASKS.md`, `LOG.md` and `SECURITY.md`. (#11)
 
 ### Changed
 

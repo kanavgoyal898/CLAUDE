@@ -3,7 +3,7 @@
 The backlog for this repo. Add new tasks at the end. Mark a task done in the same PR as the work, with the PR number.
 
 - [x] PR and issue templates (#10)
-- [ ] Project doc templates
+- [x] Project doc templates (#11)
 - [ ] Git, CI and config templates: `.gitmessage`, `.gitignore`, `.gitattributes`, `dependabot.yml`, CI workflow, release-please config, `.env.example`
 - [ ] CLAUDE.md rule and README section that point to `templates/`
 - [ ] Turn on private vulnerability reporting, which SECURITY.md relies on

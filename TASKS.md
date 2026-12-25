@@ -25,3 +25,4 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [ ] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge
 - [ ] `release` skill: SemVer, ask before tagging, install and run the published release
 - [ ] `upgrade` skill: one dependency per PR, changelog, pin, full check
+- [x] README inventory of every hook, skill, agent and template, with definitions (#28)

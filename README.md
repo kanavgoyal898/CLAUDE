@@ -4,12 +4,14 @@
 
 My global instructions for [Claude Code](https://claude.com/claude-code). It follows these defaults in every repository, unless that repo's own `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says otherwise.
 
+This repo is public on purpose, so others can read and copy the setup under the MIT license. It is the one exception to the rule in `CLAUDE.md` that every project gets a private remote. Public visibility also keeps branch protection, private vulnerability reporting and free CI minutes for the macOS job, which a private repo on a free plan would lose or limit.
+
 ## What's in CLAUDE.md
 
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, and hand role-specific work to the subagents in `agents/` |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |

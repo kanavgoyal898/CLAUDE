@@ -47,6 +47,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 ## Claude Code skills and agents
 
 - Check the capabilities available in the current session. Use relevant Anthropic-bundled skills, built-in subagents, and already-installed Anthropic plugin skills or agents when the task fits; follow their instructions.
+- Hand role-specific work to the matching agent in `~/.claude/agents`: product manager, architect, frontend, backend, database, AI/ML and infrastructure engineers, researcher, QA, code reviewer, security engineer. They return reports; git, PRs and questions for me stay in the main session.
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
 - Don't install plugins or skills, or change their configuration, unless asked.

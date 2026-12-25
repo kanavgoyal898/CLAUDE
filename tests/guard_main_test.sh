@@ -118,6 +118,14 @@ expect 2 "30 subshells with a cd still block quickly"   on-feature "${many_cd}cd
 expect 2 "30 subshells with a variable still block"     on-main    "${many_var}git commit -m x"
 if [ $((SECONDS - start)) -le 5 ]; then echo "ok   30 subshells take under 5 s"
 else echo "FAIL 30 subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
+# Fail closed: a ) never moves the folder; if a subshell changed it, the folder is unknown.
+expect 2 "a commit after a subshell cd is blocked"      on-feature "(cd $tmp/not-a-repo && ls); git commit -m x"
+expect 2 "a ) with no ( makes the folder unknown"       on-feature "ls); git commit -m x"
+expect 0 "a subshell that changes nothing runs"         on-feature "(ls); git commit -m x"
+expect 0 "an absolute cd after a subshell cd runs"      on-main    "(cd $tmp/not-a-repo); cd $tmp/on-feature && git commit -m x"
+expect 0 "git -C an absolute path after a subshell runs" on-main   "(cd $tmp/not-a-repo); git -C $tmp/on-feature commit -m x"
+expect 2 "an absolute cd into main after a subshell is blocked" on-feature "(cd $tmp/not-a-repo); cd $tmp/on-main && git commit -m x"
+expect 2 "a case ) in a subshell does not let a cd leak" on-feature "cd /on-main; (case x in x) :;; esac; cd /on-feature); git commit -m x"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"

@@ -117,6 +117,9 @@ fresh s3;  printf 'base\n' > "$repo/config.py"; git_q -C "$repo" add config.py; 
            expect 2 "a subshell folder does not skip a git add scan" "(cd $tmp/elsewhere && ls); git add config.py && git commit -m ok"
 fresh s4;  printf 'k = "%s"\n' "$github" > "$repo/new.py"
            expect 2 "a subshell folder does not skip a new file scan" "(cd $tmp/elsewhere && ls); git add new.py && git commit -m ok"
+fresh s5;  stage .env 'API_KEY=abc'
+           expect 2 "a variable changed in a subshell blocks"   "( d=$repo; ts=\$(date +%s); cd \$d && git commit -m ok )"
+fresh s6;  expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d)" && git commit --allow-empty -m ok'
 fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \"$github\"" Write
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?

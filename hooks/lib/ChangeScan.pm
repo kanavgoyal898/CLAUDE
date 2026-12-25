@@ -6,11 +6,14 @@ package ChangeScan;
 #   text => sub { my ($what, $text) = @_ }        a message, a gh text or a message file
 #   line => sub { my ($file, $n, $line) = @_ }    a line the commit adds
 #   file => sub { my ($file) = @_ }               a file the commit adds or changes
+#   unknown => sub { my ($what) = @_ }           a commit whose repo the hook cannot tell, so its
+#                                                 changes cannot be read; it blocks if left out
 use strict;
 use warnings;
 use BashCommand;
 use Encode qw(decode);
 use File::Spec;
+use File::Basename qw(basename);
 
 my %GH_TEXT_ACTIONS = map { $_ => 1 } qw(create edit comment review merge);
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
@@ -29,7 +32,7 @@ sub scan {
     my ($command, $cwd, $on) = @_;
     my $s = {
         command => $command,
-        on => { text => sub {}, line => sub {}, file => sub {}, %$on },
+        on => { text => sub {}, line => sub {}, file => sub {}, unknown => \&block_unknown, %$on },
         # What earlier `git add` commands in this same command will stage: every change, or
         # only these absolute paths. force: ignored files named there are staged too.
         add_all => 0, add_force => 0, add_paths => [],
@@ -46,6 +49,17 @@ sub scan {
             scan_gh($s, $cmd);
         }
     }
+}
+
+# The default for unknown: block, naming the hook from its script name, as guard-main does.
+sub block_unknown {
+    my ($what) = @_;
+    my $hook = basename($0, '.pl');
+    print STDERR "Blocked by $hook: cannot tell which repo \"$what\" runs in, so its changes cannot\n",
+        "be checked. A path in the command depends on a value only the shell knows, such as\n",
+        "\$(mktemp -d), or a subshell changed the folder. Run the commit as its own command, or\n",
+        "with the repo's absolute path: cd /abs/path or git -C /abs/path.\n";
+    exit 2;
 }
 
 # The text one command carries: its words, then the heredocs it reads.
@@ -128,7 +142,8 @@ sub scan_commit {
     }
 
     my @where = @{ $git->{where} };
-    return unless @where;                               # unknown or not a repo: message only
+    $s->{on}{unknown}->('git commit') if $git->{unknown};  # fail closed: its changes cannot be read
+    return unless @where;                               # not a repo: message only
     my @commit_paths;
     for my $path (@paths) {
         my $abs = BashCommand::resolve($git->{dir}, $path, $git->{vars});
@@ -141,18 +156,15 @@ sub scan_commit {
     my $wide = $all || $s->{add_all};                   # unstaged changes are about to be staged
     my @named = (@{ $s->{add_paths} }, @commit_paths);
 
-    # One git call per named path: a path outside this repo, such as one resolved in another
-    # folder the command may be in, makes git fail, and must not hide the paths that are in it.
     if ($has_head) {
         scan_diff($s, \@where, $top, $wide ? 'worktree' : 'index', 'HEAD', $wide ? 'HEAD' : '--cached');
-        if (!$wide) { scan_diff($s, \@where, $top, 'worktree', 'HEAD', 'HEAD', '--', $_) for @named }
+        scan_diff($s, \@where, $top, 'worktree', 'HEAD', 'HEAD', '--', @named) if @named && !$wide;
     } else {
         scan_diff($s, \@where, $top, 'index', undef, '--cached');
-        if ($wide) { scan_diff($s, \@where, $top, 'worktree', 'index', '--') }
-        else       { scan_diff($s, \@where, $top, 'worktree', 'index', '--', $_) for @named }
+        scan_diff($s, \@where, $top, 'worktree', 'index', '--', ($wide ? () : @named)) if $wide || @named;
     }
     scan_untracked($s, $top, $s->{add_force}) if $s->{add_all};
-    scan_untracked($s, $top, $s->{add_force}, $_) for @{ $s->{add_paths} };
+    scan_untracked($s, $top, $s->{add_force}, @{ $s->{add_paths} }) if @{ $s->{add_paths} };
 }
 
 # Decode file bytes as scripts/check.sh does: UTF-16 or UTF-32 when a byte order mark says

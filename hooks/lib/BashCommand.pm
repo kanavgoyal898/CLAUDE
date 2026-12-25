@@ -15,8 +15,6 @@ my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo { ! i
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 
-# The most folders a command is checked in after subshells; past it the folder is unknown.
-use constant MAX_STATES => 16;
 # A variable value that expand() cannot resolve, so a path built from it is unknown.
 use constant UNKNOWN_VALUE => '$(unknown)';
 
@@ -38,23 +36,27 @@ sub read_input {
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
 #
 # A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
-# tell a subshell's ) from another ), such as a case pattern, a comment or ${x//(/}, so at
-# each ) it keeps every folder the command may be in: the one inside and each one saved by
-# a ( still open. A command is returned once for each folder, so a misread ) or ( can make
-# the hooks check more, never less. A variable whose values differ there becomes unknown.
+# tell a subshell's ) from another ), such as a case pattern, a comment or ${x//(/}, so a )
+# never moves the folder somewhere else. If the folder differs from the one saved at any (
+# still open, or the ) has no (, the folder becomes unknown, and so does each variable that
+# differs. The hooks block a commit in an unknown folder, so a misread paren can make them
+# block more, never check less. A cd to an absolute path makes the folder known again.
 sub commands {
     my ($command, $dir) = @_;
-    my @states = ({ dir => $dir, prev => $dir });
+    my $prev_dir = $dir;
     my %vars;
     my (@saved, @out);
     for my $seg (segments($command)) {
-        if ($seg->{open}) { push @saved, { states => [map { {%$_} } @states], vars => {%vars} }; next }
+        if ($seg->{open}) { push @saved, [$dir, $prev_dir, {%vars}]; next }
         if ($seg->{close}) {
-            next unless @saved;
-            my $closed = pop @saved;
-            my @kept = ($closed, @saved);
-            @states = merge_states(@states, map { @{ $_->{states} } } @kept);
-            %vars = merge_vars(\%vars, map { $_->{vars} } @kept);
+            my @open = @saved ? (pop(@saved), @saved) : ([undef, undef, {}]);
+            for my $snap (@open) {
+                my ($sdir, $sprev, $svars) = @$snap;
+                ($dir, $prev_dir) = (undef, undef) unless same($dir, $sdir) && same($prev_dir, $sprev);
+                for my $name (keys %vars, keys %$svars) {
+                    $vars{$name} = UNKNOWN_VALUE unless same($vars{$name}, $svars->{$name});
+                }
+            }
             next;
         }
         my @w = @{ $seg->{words} };
@@ -71,49 +73,19 @@ sub commands {
             shift @w;
             shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
             my $target = $w[0] // $ENV{HOME};
-            for my $st (@states) {
-                my $new = $target eq '-' ? $st->{prev} : resolve($st->{dir}, $target, \%vars);
-                ($st->{prev}, $st->{dir}) = ($st->{dir}, $new);
-            }
-            @states = merge_states(@states);
+            my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
+            ($prev_dir, $dir) = ($dir, $new);
             next;
         }
         # Words are only ever removed from the front, so the flags of the rest are the last ones.
         my @expands = @{ $seg->{expands} }[-@w .. -1];
-        push @out, map { { words => [@w], expands => [@expands], heredoc => $seg->{heredoc},
-                           dir => $_->{dir}, vars => {%vars} } } @states;
+        push @out, { words => \@w, expands => \@expands, heredoc => $seg->{heredoc}, dir => $dir,
+                     vars => {%vars} };
     }
     return @out;
 }
 
-# One state per folder. Two states in one folder with different cd - folders keep an unknown
-# one. Past MAX_STATES the folder is unknown, which the hooks treat as a repo they cannot
-# check, so a long command stays fast and still fails closed.
-sub merge_states {
-    my (%by_dir, @order);
-    for my $st (@_) {
-        my $key = $st->{dir} // "\0";
-        if (my $have = $by_dir{$key}) {
-            $have->{prev} = undef unless ($have->{prev} // "\0") eq ($st->{prev} // "\0");
-            next;
-        }
-        push @order, $by_dir{$key} = { %$st };
-    }
-    return @order <= MAX_STATES ? @order : (@order[0 .. MAX_STATES - 2], { dir => undef, prev => undef });
-}
-
-# Variables as one map: a name with different values in the states merged is unknown.
-sub merge_vars {
-    my ($vars, @others) = @_;
-    my %out = %$vars;
-    for my $o (@others) {
-        for my $name (keys %$o) {
-            $out{$name} = UNKNOWN_VALUE unless defined $out{$name} && $out{$name} eq $o->{$name};
-        }
-        $out{$_} = UNKNOWN_VALUE for grep { !exists $o->{$_} } keys %out;
-    }
-    return %out;
-}
+sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }
 
 # Split a command into simple commands, each { words => [unquoted words], expands => [flags],
 # heredoc => text }. Separators count only outside quotes. Top-level heredoc bodies are not
@@ -247,10 +219,11 @@ sub expand {
 
 sub resolve {
     my ($base, $path, $vars) = @_;
-    return undef unless defined $base;
     $path = expand($path, $vars);
     return undef unless defined $path;
-    return File::Spec->file_name_is_absolute($path) ? $path : File::Spec->catdir($base, $path);
+    return $path if File::Spec->file_name_is_absolute($path);  # known even when $base is not
+    return undef unless defined $base;
+    return File::Spec->catdir($base, $path);
 }
 
 sub is_git { my ($cmd) = @_; return basename($cmd->{words}[0]) eq 'git' }

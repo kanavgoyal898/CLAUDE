@@ -44,6 +44,9 @@ fresh m5;  printf 'fix: x %s\n' "$rocket" > "$tmp/msg.txt"
            expect 2 "an emoji in a -F file is blocked"         "git commit -F $tmp/msg.txt"
 fresh s1;  printf 'hi %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md
            expect 2 "an emoji in a staged file is blocked"     "git commit -m ok"
+fresh s1b; printf 'hi %s\n' "$rocket" > "$repo/a.md"; git -C "$repo" add a.md; mkdir -p "$tmp/elsewhere"
+           expect 2 "a subshell cd does not skip the file scan"  "(cd $tmp/elsewhere && ls); git commit -m ok"
+fresh s1c; expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d)" && git commit --allow-empty -m ok'
 fresh s2;  printf 'hi %s\n' "$rocket" > "$repo/new.md"
            expect 2 "add then commit checks untracked files"   "git add -A && git commit -m ok"
 fresh s3;  printf 'base %s\n' "$rocket" > "$repo/base.txt"

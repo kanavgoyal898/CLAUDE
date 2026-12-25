@@ -40,7 +40,7 @@ If you move or delete the clone, the link breaks without warning and sessions ru
 
 ## Templates
 
-`templates/` holds starter files for new repos. Its layout mirrors a repo root, so copy what you need with `cp -R templates/. /path/to/repo` and fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
+`templates/` holds starter files for new repos. Its layout mirrors a repo root. Copy it with `cp -Rn templates/. /path/to/repo`: `-n` keeps any file the repo already has. Then fill in the placeholders. This repo uses copies of the GitHub templates in its own `.github/`; update both when you change one.
 
 | File | Purpose |
 | --- | --- |

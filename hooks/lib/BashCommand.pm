@@ -21,7 +21,7 @@ my %WRAPPERS = map { $_ => 1 } qw(exec command builtin env nohup time sudo doas 
 # so `sudo -u root git commit` and `env -u X rm` still start with the command. timeout also takes
 # a duration before it.
 my %WRAPPER_OPTS_WITH_VALUE = (
-    env     => { map { $_ => 1 } qw(-u -C -S --unset --chdir --split-string) },
+    env     => { map { $_ => 1 } qw(-u -C -S -P --unset --chdir --split-string) },
     sudo    => { map { $_ => 1 } qw(-u -g -h -p -C -U -r -t -D -R -T --user --group --host --prompt --close-from --other-user --role --type --chdir --chroot --command-timeout) },
     doas    => { map { $_ => 1 } qw(-u -C) },
     nice    => { map { $_ => 1 } qw(-n --adjustment) },

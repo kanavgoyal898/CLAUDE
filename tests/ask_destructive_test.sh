@@ -22,7 +22,7 @@ expect() {
 }
 
 # Commands that destroy work which git or the trash cannot bring back.
-expect ask "rm -rf asks"                         'rm -rf build'
+expect ask "rm -rf asks"                         'rm -rf docs'
 expect ask "rm -r asks"                          'rm -r old'
 expect ask "rm with --recursive asks"            'rm --recursive old'
 expect ask "rm -fr with a full path asks"        '/bin/rm -fr old'
@@ -66,6 +66,38 @@ expect ask "git checkout -f asks"                'git checkout -f main'
 expect ask "git switch --discard-changes asks"   'git switch --discard-changes main'
 expect ask "git branch -df asks"                 'git branch -df feat/x'
 
+# Forms found in the security review.
+expect ask "psql inside docker exec asks"        $'docker exec -i db psql -U app <<EOF\nDROP TABLE users;\nEOF'
+expect ask "docker compose exec psql -c asks"    'docker compose exec db psql -c "DROP TABLE users"'
+expect ask "dropdb asks"                         'dropdb mydb'
+expect ask "redis-cli FLUSHALL asks"             'redis-cli FLUSHALL'
+expect ask "docker volume rm asks"               'docker volume rm pgdata'
+expect ask "docker compose down -v asks"         'docker compose down -v'
+expect ask "docker system prune --volumes asks"  'docker system prune -a --volumes -f'
+expect ask "prisma migrate reset asks"           'npx prisma migrate reset --force'
+expect ask "rails db:drop asks"                  'rails db:drop'
+expect ask "manage.py flush asks"                'python manage.py flush --noinput'
+expect ask "xargs git branch -D asks"            'git branch --merged | grep -v main | xargs git branch -D'
+expect ask "xargs -n1 git branch -D asks"        'xargs -n1 git branch -D'
+expect ask "xargs rm without flags asks"         "find . -name '*.tmp' | xargs rm"
+expect ask "xargs -0 rm -f asks"                 "find . -print0 | xargs -0 rm -f"
+expect ask "rm -rf of a source folder asks"      'rm -rf src node_modules'
+expect ask "rm -rf of a parent build asks"       'rm -rf ../build'
+expect ask "rm -rf of a variable asks"           'rm -rf "$dir"'
+expect ask "rm -rf / asks"                       'rm -rf /'
+expect ask "rm -rf of /tmp itself asks"          'rm -rf /tmp'
+
+# Folders that are rebuilt or temporary do not ask, or the prompts get approved unread.
+expect run "rm -rf node_modules runs"            'rm -rf node_modules'
+expect run "rm -rf dist build runs"              'rm -rf dist build'
+expect run "rm -rf of caches runs"               'rm -rf .pytest_cache __pycache__ ./coverage'
+expect run "rm -rf under /tmp runs"              'rm -rf /tmp/x /private/tmp/y'
+expect run "rm -rf under a temp folder runs"     'rm -rf /private/var/folders/ab/cd/T/tmp.123'
+expect run "git clean -n runs"                   'git clean -n -fd'
+expect run "git clean --dry-run runs"            'git clean --dry-run -fd'
+expect run "docker compose down runs"            'docker compose down'
+expect run "redis-cli GET runs"                  'redis-cli GET key'
+
 # Everyday commands that must not ask, or the prompts stop being read.
 expect run "rm of one file runs"                 'rm notes.txt'
 expect run "rm -f of one file runs"              'rm -f notes.txt'
@@ -96,7 +128,7 @@ if printf '%s' "$out" | grep -F 'uncommitted' > /dev/null; then echo "ok   the r
 else echo "FAIL the reason lacks the rule's reason: $out"; failures=$((failures + 1)); fi
 
 # The ask is valid UTF-8 JSON when the command has non-ASCII text.
-out=$(input Bash 'rm -rf café' "$tmp" | "$hook" 2>&1)
+out=$(input Bash 'rm -rf café/src' "$tmp" | "$hook" 2>&1)
 if printf '%s' "$out" | perl -MJSON::PP -e 'local $/; my $j = JSON::PP->new->utf8->decode(<STDIN>); exit($j->{hookSpecificOutput}{permissionDecisionReason} =~ /caf\x{e9}/ ? 0 : 1)'; then
   echo "ok   a non-ASCII command gives valid UTF-8 JSON"
 else echo "FAIL a non-ASCII command: $out"; failures=$((failures + 1)); fi
@@ -104,13 +136,15 @@ else echo "FAIL a non-ASCII command: $out"; failures=$((failures + 1)); fi
 # A policy file that cannot be read asks every time, so a typo in the path is seen, not silent.
 policy="$tmp/missing"
 expect ask "a missing policy file asks"          'ls'
+printf '# only comments\n' > "$tmp/empty-policy"; policy="$tmp/empty-policy"
+expect ask "a policy with no rules asks"         'ls'
 unset policy
 
 # A policy file of the user's own replaces the default one.
 policy="$tmp/policy"
 printf '# mine\n^make\\s+wipe(?:\\s|$)  # wipes the build cache\n' > "$policy"
 expect ask "a custom policy rule asks"           'make wipe'
-expect run "a custom policy drops the defaults"  'rm -rf build'
+expect run "a custom policy drops the defaults"  'rm -rf docs'
 printf '^rm\\s+(  # broken\n^make wipe  # wipes\n' > "$policy"
 expect ask "a bad rule is skipped, the rest work" 'make wipe'
 unset policy

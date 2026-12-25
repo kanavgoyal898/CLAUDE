@@ -6,9 +6,12 @@
 # removed, so "git -C dir reset --hard" reads "git reset --hard". A space inside one quoted
 # word does not match \s, so "git commit -m 'reset --hard'" matches no git reset rule. A heredoc,
 # or the words of an echo, printf or cat piped in, come last as one word, so SQL rules see them.
+# A recursive rm of rebuilt folders named directly (node_modules, dist, build and others) or of a
+# path below /tmp or another temporary folder does not ask; the list is in ask-destructive.pl.
 # Set ASK_DESTRUCTIVE_POLICY to the path of your own file to replace this one.
 
-^(?:xargs(?:\s(?:-[nPLsIEd]\s\S+|-\S+))*\s)?(?:\S*/)?rm\s(?:.*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?:\s|$)  # deletes a folder tree for good
+^rm\s(?:.*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?:\s|$)  # deletes a folder tree for good
+^xargs\s(?:.*\s)?(?:\S*/)?rm(?:\s|$)  # deletes every file piped into it
 ^find\s(?:.*\s)?-delete(?:\s|$)  # deletes every file find matches
 ^find\s(?:.*\s)?-(?:exec|execdir|ok|okdir)\s+(?:\S*/)?rm(?:\s|$)  # deletes every file find matches
 ^shred\s  # overwrites files so they cannot be recovered
@@ -16,7 +19,7 @@
 ^mkfs(?:\.\S+)?\s  # erases a disk
 ^diskutil\s+(?:erase\S*|zeroDisk|randomDisk|secureErase|partitionDisk)(?:\s|$)  # erases a disk
 ^git reset\s(?:.*\s)?--hard(?:\s|$)  # drops uncommitted changes
-^git clean\s(?:.*\s)?(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)  # deletes untracked files, which git cannot restore
+^git clean(?!.*\s(?:-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(?:\s|$))\s(?:.*\s)?(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)  # deletes untracked files, which git cannot restore
 ^git checkout\s(?:.*\s)?(?:--|\.)(?:\s|$)  # overwrites uncommitted changes in those files
 ^git (?:checkout|switch)\s(?:.*\s)?(?:-f|--force|--discard-changes)(?:\s|$)  # drops uncommitted changes
 ^git restore(?!.*\s(?:--staged|-S)(?:\s|$))\s  # overwrites uncommitted changes in those files
@@ -27,4 +30,12 @@
 ^git worktree remove\s(?:.*\s)?(?:-f|--force)(?:\s|$)  # removes a worktree and its uncommitted changes
 ^git (?:filter-branch|filter-repo)(?:\s|$)  # rewrites history
 ^git reflog (?:expire|delete)(?:\s|$)  # removes the record that recovers lost commits
-^(?:psql|mysql|mariadb|sqlite3|mongosh)\s.*(?i:\bdrop[\s\x1f]+(?:table|database|schema|collection)\b|\btruncate[\s\x1f]+(?:table[\s\x1f]+)?[\w"`]|\.drop(?:Database)?\()  # deletes database data
+^(?:.*\s)?(?:psql|mysql|mariadb|sqlite3|mongosh)\s.*(?i:\bdrop[\s\x1f]+(?:table|database|schema|collection)\b|\btruncate[\s\x1f]+(?:table[\s\x1f]+)?[\w"`]|\.drop(?:Database)?\()  # deletes database data
+^dropdb\s  # deletes a database
+^redis-cli\s(?:.*\s)?(?i:flushall|flushdb)(?:\s|$)  # deletes every key
+^docker\s+volume\s+(?:rm|prune)(?:\s|$)  # deletes the data in Docker volumes
+^docker\s+system\s+prune\s(?:.*\s)?--volumes(?:\s|$)  # deletes the data in Docker volumes
+^(?:docker\s+compose|docker-compose)\s(?:.*\s)?down\s(?:.*\s)?(?:-v|--volumes)(?:\s|$)  # deletes the data in Docker volumes
+^(?:\S+\s+)*prisma\s+(?:migrate\s+reset|db\s+push\s(?:.*\s)?--force-reset)(?:\s|$)  # deletes database data
+^(?:bundle\s+exec\s+)?(?:rails|rake)\s(?:.*\s)?db:(?:drop|reset|schema:load)(?:\s|$)  # deletes database data
+^(?:python\S*\s+)?(?:\S*/)?manage\.py\s(?:.*\s)?(?:flush|reset_db)(?:\s|$)  # deletes database data

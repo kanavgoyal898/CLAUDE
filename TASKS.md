@@ -23,7 +23,7 @@ The backlog for this repo. Add new tasks at the end. Mark a task done in the sam
 - [x] `scope` skill, replacing the `product-manager` agent (#30)
 - [x] `pr` skill and `pr-log.pl` hook that blocks `gh pr create` without a `LOG.md` change (#31)
 - [x] `merge` skill: review, security review when needed, CI, stacked PR retarget, squash merge (#32)
-- [ ] `release` skill: SemVer, ask before tagging, install and run the published release
+- [x] `release` skill: SemVer, ask before tagging, install and run the published release (#34)
 - [ ] `upgrade` skill: one dependency per PR, changelog, pin, full check
 - [x] README inventory of every hook, skill, agent and template, with definitions (#28)
 - [x] `maintenance-engineer` agent: a read-only, repo-wide audit that finds dead code, duplication and stale files and reports them ranked, with fixes in later PRs. It may load the bundled `engineering:tech-debt` skill for the method (#33)

@@ -98,7 +98,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 - Never commit to `main` directly. Use one feature branch per change and conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
 - Keep PRs small: one reviewable change, made of small commits that each pass the checks. For every kind of work, stop after each PR for my review before starting the next. The body has Summary, Why, How it was tested, and Known limits. Open each PR with the `pr` skill.
 - Merge with the `merge` skill: `/code-review`, plus `/security-review` when the change touches auth, secrets, permissions, input or output handling, file, network or process access, CI workflows, crypto, or dependencies. Fix what's real, wait for CI to pass on the final commit, then squash merge and delete the branch. When I say "merge" or "approve and merge", that is the go-ahead for this flow.
-- Releases follow SemVer through the repo's release tool (release-please, a Homebrew tap or npm). Only tag after I approve. Afterwards, install the published release and check that it runs.
+- Releases follow SemVer through the repo's release tool, with the `release` skill. Only tag after I approve. Afterwards, install the published release and check that it runs.
 
 ## Ask me first
 

@@ -10,7 +10,7 @@ trap 'rm -rf "$root"' EXIT
 # want: "context" (the output must contain the pattern), "lacks" (it must not), or "silent".
 expect() {
   local want=$1 name=$2 json=$3 pattern=${4:-} env=${5:-} got=0 out
-  out=$(printf '%s' "$json" | env ${env:+"$env"} "$hook" 2>&1) || got=$?
+  out=$(printf '%s' "$json" | env -u CLAUDE_AUTOPILOT ${env:+"$env"} "$hook" 2>&1) || got=$?
   if [ "$got" -ne 0 ]; then
     echo "FAIL $name: want exit 0, got $got"; echo "$out" | sed 's/^/  /'; failures=$((failures + 1))
   elif [ "$want" = silent ] && [ -n "$out" ]; then

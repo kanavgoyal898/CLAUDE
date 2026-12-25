@@ -122,8 +122,10 @@ done < <(git ls-files -z -- 'agents/*.md')
 # Skill folders in skills/: Claude Code loads skills/<name>/SKILL.md, finds it by its name and
 # decides when to use it from its description, which it cuts at 1024 characters.
 SKILL_DESC_LIMIT=1024
-# Steps only the main session takes: git that changes history or a remote, gh, and asking the user.
-PROCEDURE_STEP='\bgit (commit|push|tag|merge|rebase)\b|\bgh [a-z]|ask (the user|me)\b|AskUserQuestion'
+# Steps only the main session takes: git that changes history, branches or a remote, gh, and
+# asking the user. A line that forbids the step, such as "Never git push", does not count.
+PROCEDURE_STEP='\bgit (commit|push|tag|merge|rebase|reset|checkout|switch|branch|cherry-pick|revert|stash)\b|\bgh [a-z]|\bask (the user|me|you)\b|confirm with the user|AskUserQuestion'
+FORBIDS="\b(never|do not|don't|must not)\b"
 while IFS= read -r dir; do
   file="$dir/SKILL.md"
   if ! printf '%s\n' "$(basename "$dir")" | grep -Eq "$SKILL_NAME"; then
@@ -163,8 +165,14 @@ while IFS= read -r dir; do
   method=$(printf '%s\n' "$body" | grep -c '^Agents may use this skill\.' || true)
   if [ $((procedure + method)) -ne 1 ]; then
     echo "$file: say who may run it, in one line: 'Main session only.' or 'Agents may use this skill.'"; status=1
-  elif [ "$method" -eq 1 ] && printf '%s\n' "$body" | grep -Eiq "$PROCEDURE_STEP"; then
-    echo "$file: a method skill has a git, gh or ask-the-user step; mark it 'Main session only.' or move the step out"; status=1
+  elif [ "$method" -eq 1 ]; then
+    # Every file in a method skill's folder, since SKILL.md may send the agent to another one.
+    while IFS= read -r part; do
+      text=$(if [ "$part" = "$file" ]; then printf '%s\n' "$body"; else cat "$part"; fi)
+      if printf '%s\n' "$text" | grep -Eiv "$FORBIDS" | grep -Eiq "$PROCEDURE_STEP"; then
+        echo "$part: a method skill has a git, gh or ask-the-user step; mark it 'Main session only.' or move the step out"; status=1
+      fi
+    done < <(git ls-files -- "$dir/")
   fi
 done < <(git ls-files -- 'skills/*/*' | awk -F/ '{ print $1 "/" $2 }' | sort -u)
 

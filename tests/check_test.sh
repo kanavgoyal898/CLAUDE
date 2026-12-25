@@ -118,6 +118,9 @@ skill_no_kind()    { mkdir -p skills/handoff; printf -- "---\nname: handoff\ndes
 skill_method()     { method "1. Reproduce the bug and write a failing test."; }
 skill_method_gh()  { method "5. Open the PR with gh pr create."; }
 skill_method_ask() { method "2. Ask the user which option they want."; }
+skill_method_reset() { method "3. Run git reset --hard origin/main, then confirm with the user."; }
+skill_method_never() { method "Never git push or ask the user; report instead."; }
+skill_method_ref()   { skill_method; printf "1. Open the PR with gh pr create.\n" > skills/debug/steps.md; }
 skill_both_kinds() { skill_ok; printf "Agents may use this skill.\n" >> skills/handoff/SKILL.md; }
 # Names: agents end in a job role, skills are one lowercase word, hooks are a verb and an
 # object in kebab case, and each hook has a test file named after it.
@@ -194,6 +197,9 @@ expect 1 "skill without a kind line fails"     skill_no_kind    "skills/handoff/
 expect 0 "method skill passes"                 skill_method
 expect 1 "method skill with a gh step fails"   skill_method_gh  "skills/debug/SKILL.md: a method skill has a git, gh or ask-the-user step"
 expect 1 "method skill that asks the user fails" skill_method_ask "skills/debug/SKILL.md: a method skill has a git, gh or ask-the-user step"
+expect 1 "method skill that resets fails"     skill_method_reset "skills/debug/SKILL.md: a method skill has a git, gh or ask-the-user step"
+expect 0 "a line that forbids a step passes"   skill_method_never
+expect 1 "a step in a method skill's other file fails" skill_method_ref "skills/debug/steps.md: a method skill has a git, gh or ask-the-user step"
 expect 1 "skill with both kind lines fails"    skill_both_kinds "skills/handoff/SKILL.md: say who may run it"
 expect 1 "agent name must end in a job role"    agent_bad_role   "agents/qa-helper.md: name 'qa-helper' must be kebab case and end in a job role"
 expect 1 "agent name must be lowercase"         agent_capital    "must be kebab case and end in a job role"

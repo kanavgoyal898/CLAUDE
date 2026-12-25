@@ -58,6 +58,6 @@ One entry for each PR a session opens, newest at the end.
 
 ## 2026-12-25: Ask-first permission rules (#20)
 
-- Done: added a README section with 33 `permissions.ask` rules for force pushes, repo changes, security settings, releases and publishing, and checked that the JSON parses and matches the table.
+- Done: added a README section with 50 `permissions.ask` rules for force pushes, repo changes, security settings, releases and publishing, and checked that the JSON parses and matches the table.
 - Learned: from the Claude Code permissions docs, a `*` can sit anywhere and matches spaces; ask beats allow; ask rules prompt in every mode, auto and `bypassPermissions` included; each part of a chained command is checked; leading assignments, `timeout` and `nohup` are looked past, but `env` and `git -C` are not.
-- Failed: nothing.
+- Failed: the first set of 33 rules missed gh aliases (`gh repo new`, `gh release new`, `gh secret remove`), a tag pushed by name, `--mirror` and delete pushes, visibility changes through `gh api`, and other spellings of DELETE. Review found them; 17 rules were added.

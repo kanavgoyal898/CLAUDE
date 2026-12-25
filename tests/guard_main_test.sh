@@ -81,6 +81,7 @@ expect 2 "an unclosed (( does not hide a heredoc"     on-main    $'((true; cat <
 expect 2 'a command substitution in $(( )) is checked' on-main    'echo $(( $(git commit -m x) ))'
 expect 2 "a (( in a comment does not hide a heredoc"   on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\ngit commit -m x'
 expect 2 "arithmetic does not run past a newline"    on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\necho ))\ngit commit -m x'
+expect 2 'a continued line inside $(( )) is a shift'  on-main    $'echo $(( 1 \\\n<<2 ))\ngit commit -m x'
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

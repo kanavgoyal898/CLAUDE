@@ -102,7 +102,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/` |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/`. How to brief agents, a rule that the main session picks the model and effort for each spawn (frontmatter leaves them unset), and a routing table from task to skill and agents |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams, each step with its owner |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |

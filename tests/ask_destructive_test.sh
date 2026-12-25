@@ -87,11 +87,22 @@ expect ask "rm -rf of a variable asks"           'rm -rf "$dir"'
 expect ask "rm -rf / asks"                       'rm -rf /'
 expect ask "rm -rf of /tmp itself asks"          'rm -rf /tmp'
 
+expect ask "git branch --delete --force asks"     'git branch --delete --force feat/x'
+expect ask "git branch -d -f asks"               'git branch -d -f feat/x'
+expect ask "git checkout of a path from HEAD asks" 'git checkout HEAD src/app.js'
+expect ask "git checkout --ours of a file asks"  'git checkout --ours src/app.js'
+expect ask "/bin/echo piped into psql asks"      '/bin/echo "drop table x" | psql'
+expect run "git checkout -b from a base runs"    'git checkout -b feat/x origin/main'
+expect run "git checkout of a branch runs"       'git checkout main'
+
 # Folders that are rebuilt or temporary do not ask, or the prompts get approved unread.
 expect run "rm -rf node_modules runs"            'rm -rf node_modules'
 expect run "rm -rf dist build runs"              'rm -rf dist build'
 expect run "rm -rf of caches runs"               'rm -rf .pytest_cache __pycache__ ./coverage'
 expect run "rm -rf under /tmp runs"              'rm -rf /tmp/x /private/tmp/y'
+got=0; out=$(input Bash "rm -rf $HOME/project" "$tmp" | TMPDIR="$HOME/" "$hook") || got=$?
+if printf '%s' "$out" | grep -F '"ask"' > /dev/null; then echo "ok   a TMPDIR set to home does not make home safe"
+else echo "FAIL a TMPDIR set to home made rm -rf of a home folder run"; failures=$((failures + 1)); fi
 expect run "rm -rf under a temp folder runs"     'rm -rf /private/var/folders/ab/cd/T/tmp.123'
 expect run "git clean -n runs"                   'git clean -n -fd'
 expect run "git clean --dry-run runs"            'git clean --dry-run -fd'

@@ -21,11 +21,13 @@
 ^git reset\s(?:.*\s)?--hard(?:\s|$)  # drops uncommitted changes
 ^git clean(?!.*\s(?:-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(?:\s|$))\s(?:.*\s)?(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)  # deletes untracked files, which git cannot restore
 ^git checkout\s(?:.*\s)?(?:--|\.)(?:\s|$)  # overwrites uncommitted changes in those files
+^git checkout(?!.*\s(?:-[bB]|--orphan)(?:\s|$))(?:\s-\S+)*\s[^-\s]\S*(?:\s-\S+)*\s[^-\s]  # overwrites uncommitted changes in those paths
+^git checkout\s(?:.*\s)?(?:--ours|--theirs)(?:\s|$)  # overwrites uncommitted changes in those files
 ^git (?:checkout|switch)\s(?:.*\s)?(?:-f|--force|--discard-changes)(?:\s|$)  # drops uncommitted changes
 ^git restore(?!.*\s(?:--staged|-S)(?:\s|$))\s  # overwrites uncommitted changes in those files
 ^git restore\s(?:.*\s)?(?:--worktree|-W)(?:\s|$)  # overwrites uncommitted changes in those files
 ^git branch\s(?:.*\s)?-[a-zA-Z]*(?:D|d[a-zA-Z]*f|f[a-zA-Z]*d)[a-zA-Z]*(?:\s|$)  # deletes a branch even if it is not merged
-^git branch\s(?=.*\s(?:-d|--delete)(?:\s|$))(?=.*\s(?:-f|--force)(?:\s|$))  # deletes a branch even if it is not merged
+^git branch(?=.*\s(?:-d|--delete)(?:\s|$))(?=.*\s(?:-f|--force)(?:\s|$))\s  # deletes a branch even if it is not merged
 ^git stash (?:drop|clear)(?:\s|$)  # deletes stashed work
 ^git worktree remove\s(?:.*\s)?(?:-f|--force)(?:\s|$)  # removes a worktree and its uncommitted changes
 ^git (?:filter-branch|filter-repo)(?:\s|$)  # rewrites history

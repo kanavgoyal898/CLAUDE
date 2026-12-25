@@ -24,7 +24,9 @@ use constant WORD_SPACE => "\x1f";             # stands for a space inside one w
 my %REBUILT = map { $_ => 1 } qw(node_modules dist build out target coverage .venv venv __pycache__
     .pytest_cache .mypy_cache .ruff_cache .tox .next .nuxt .turbo .parcel-cache .gradle .cache);
 # Temporary folders: a path below one, never the folder itself, may be deleted without asking.
-my @TEMP_ROOTS = grep { defined && m{^/} } ('/tmp', '/private/tmp', '/var/folders', '/private/var/folders', $ENV{TMPDIR});
+# Fixed system folders only: TMPDIR can name any folder, such as the home folder. macOS's own
+# TMPDIR is below /var/folders.
+my @TEMP_ROOTS = qw(/tmp /private/tmp /var/folders /private/var/folders);
 # xargs options that take a separate value, so the value is not read as the command.
 my %XARGS_OPTS_WITH_VALUE = map { $_ => 1 } qw(-n -P -L -s -I -E -d -a --max-args --max-procs
     --max-lines --max-chars --replace --eof --delimiter --arg-file);
@@ -121,7 +123,7 @@ sub normalize {
     }
     push @words, $cmd->{heredoc} if length($cmd->{heredoc} // '');
     my $from = $cmd->{piped} ? $cmd->{from} : undef;
-    if ($from && @{ $from->{words} } && $from->{words}[0] =~ /^(?:echo|printf|cat)$/) {
+    if ($from && @{ $from->{words} } && basename($from->{words}[0]) =~ /^(?:echo|printf|cat)$/) {
         push @words, @{ $from->{words} }[1 .. $#{ $from->{words} }];
         push @words, $from->{heredoc} if length($from->{heredoc} // '');
     }

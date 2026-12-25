@@ -206,6 +206,18 @@ while IFS= read -r file; do
   fi
 done < <(git ls-files -- 'hooks/*.pl' | awk -F/ 'NF == 2')
 
+# A hook skips a policy rule that does not compile, so one typo cannot stop every command.
+# Catch the typo here instead. The rule is the text before "  # reason".
+while IFS= read -r file; do
+  perl -ne '
+    next if /^\s*(?:#|$)/;
+    s/\r?\n\z//;
+    my $p = /^(.*?)\s{2,}#\s/ ? $1 : $_;
+    unless (eval { qr/$p/; 1 }) { print "$ARGV:$.: rule does not compile: $p\n"; $bad = 1 }
+    END { exit($bad ? 1 : 0) }
+  ' "$file" || status=1
+done < <(git ls-files -- 'hooks/*.policy')
+
 # Claude Code reads a permission rule that ends in :* as the old prefix syntax. If the rule has
 # another * before that, the * stops being a wildcard and the rule matches almost nothing.
 # A plain prefix rule such as Bash(npm run:*) is fine. Check the README's settings examples.

@@ -144,6 +144,8 @@ hook_one_word()    { hook emoji; }
 hook_three_words() { hook ask-before-push; }
 hook_capital()     { hook Guard-main; }
 hook_no_test()     { hook guard-main; rm tests/guard_main_test.sh; }
+policy_ok()        { mkdir -p hooks; printf '# c\n\n^rm\\s  # deletes\n' > hooks/ask-x.policy; }
+policy_bad()       { mkdir -p hooks; printf '# c\n^rm\\s+(  # deletes\n' > hooks/ask-x.policy; }
 # Claude Code reads a permission rule ending in :* as the old prefix syntax, so its * stops
 # being a wildcard. A :* followed by more text is a plain wildcard.
 rule_prefix()      { printf '      "Bash(git push*--force*)", "Bash(git push* :*)",\n' > README.md; }
@@ -229,6 +231,8 @@ expect 1 "a one-word hook name fails"           hook_one_word    "hooks/emoji.pl
 expect 1 "a three-word hook name fails"         hook_three_words "hooks/ask-before-push.pl: name must be a verb and an object"
 expect 1 "a capitalized hook name fails"        hook_capital     "hooks/Guard-main.pl: name must be a verb and an object"
 expect 1 "a hook without a test file fails"     hook_no_test     "hooks/guard-main.pl: no test file tests/guard_main_test.sh"
+expect 0 "a policy whose rules compile passes"  policy_ok
+expect 1 "a policy rule that does not compile fails" policy_bad "hooks/ask-x.policy:2: rule does not compile"
 expect 1 "a rule ending in :* fails"            rule_prefix      'README.md:1: permission rule Bash(git push* :*) mixes * with a trailing :*'
 expect 0 "a :* inside a rule passes"            rule_wildcard
 expect 0 "a :* outside a quoted rule passes"    rule_in_table

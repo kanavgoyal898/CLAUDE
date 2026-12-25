@@ -35,6 +35,8 @@ expect 2 "commit on main is blocked"                 on-main    'git commit -m x
 expect 2 "amend on main is blocked"                  on-main    'git commit --amend --no-edit'
 expect 2 "commit on master is blocked"               on-master  'git commit -m x'
 expect 2 "commit with a global -c option is blocked" on-main    'git -c user.name=x commit -m x'
+expect 2 "sudo -u with a value before commit is blocked" on-main 'sudo -u root git commit -m x'
+expect 2 "timeout before commit is blocked"         on-main    'timeout 60 git commit -m x'
 expect 2 "bare push on main is blocked"              on-main    'git push'
 expect 2 "push to the remote on main is blocked"     on-main    'git push origin'
 expect 2 "push HEAD on main is blocked"              on-main    'git push origin HEAD'

@@ -74,6 +74,11 @@ expect 2 "a quoted here-string is not a heredoc"     on-main    $'cat <<< "EOF"\
 expect 2 'a command after $((1<<2)) is blocked'     on-main    $'echo $((1<<2))\ngit commit -m x'
 expect 2 "a command after ((x<<2)) is blocked"     on-main    $'((x = 1<<2))\ngit commit -m x'
 expect 0 "a heredoc after arithmetic still works"  on-main    $'echo $((1<<2)); cat <<EOF\ngit commit -m x\nEOF'
+# Review finding on #36: nested subshells that open with (( are not arithmetic, so heredocs after them are still skipped.
+expect 2 "an apostrophe in a heredoc after ((x) ) is skipped" on-main $'((true) && true); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "a cd in a heredoc after ((x) ) is skipped"   on-main    $'((true) ); cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 "an unclosed (( does not hide a heredoc"     on-main    $'((true; cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 'a command substitution in $(( )) is checked' on-main    'echo $(( $(git commit -m x) ))'
 expect 0 "a multi-line message on a branch runs"       on-feature $'git commit -m "feat: x\n\nbody; more"'
 expect 0 "a variable to a feature repo runs"           not-a-repo "R=$tmp/on-feature; cd \"\$R\" && git commit -m x"
 expect 0 "an unknown path without git runs"            not-a-repo 'cd "$(mktemp -d)" && ls'

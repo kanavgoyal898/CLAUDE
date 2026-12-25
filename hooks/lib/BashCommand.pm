@@ -81,9 +81,8 @@ sub segments {
         push @segments, $cur if @{ $cur->{words} };
         $cur = $new_segment->();
     };
-    # Depth of (( )) arithmetic. A wrong count only stops heredoc bodies from being skipped,
-    # so they are read as commands: that can block more, never less.
-    my $arith = 0;
+    # Where the current (( )) arithmetic ends; << before it is a shift, not a heredoc.
+    my $arith_end = 0;
     my $i = 0;
     my $n = length $s;
     while ($i < $n) {
@@ -114,14 +113,11 @@ sub segments {
             $finish_word->();
             $i += 3;
         } elsif (substr($s, $i, 2) eq '((') {           # $(( or ((: << in here is a shift
-            $arith++;
+            my $end = arith_end($s, $i);
+            $arith_end = $end if defined $end && $end > $arith_end;
             $finish_segment->();
             $i += 2;
-        } elsif (substr($s, $i, 2) eq '))') {
-            $arith-- if $arith;
-            $finish_segment->();
-            $i += 2;
-        } elsif (!$arith && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
+        } elsif ($i >= $arith_end && substr($s, $i) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
             push @heredocs, [$2, $cur];                  # the body starts after this line
             $i += length $&;
         } elsif ($c eq "\n") {
@@ -149,6 +145,20 @@ sub segments {
     }
     $finish_segment->();
     return @segments;
+}
+
+# The index just past the )) that closes the (( at $i, or undef when that (( is not
+# arithmetic: nested subshells such as ((a) && b) close with a single ), and an unclosed
+# (( closes nothing. Only a balanced )) ends arithmetic, so no state outlives it.
+sub arith_end {
+    my ($s, $i) = @_;
+    my $depth = 2;
+    for my $j ($i + 2 .. length($s) - 1) {
+        my $c = substr($s, $j, 1);
+        if ($c eq '(') { $depth++ }
+        elsif ($c eq ')' && --$depth == 1) { return substr($s, $j + 1, 1) eq ')' ? $j + 2 : undef }
+    }
+    return undef;
 }
 
 # Expand ~ and $NAME from earlier assignments or the environment. undef means the path

@@ -63,7 +63,7 @@ Rules that all of them share:
 - A subagent cannot ask the user anything. It puts open questions and "Ask me first" actions in its report, and the main session asks.
 - Agents don't commit, push or open PRs. The main session does that, so the branch rules, hooks and review stops stay in one place.
 - An agent may start only Claude Code's built-in Explore agent, for broad read-only searches. It starts no other agent, these role agents included, so the main session decides who works. Claude Code ignores an agent-type list such as `Agent(Explore)` in a subagent's tools, so each agent's frontmatter wires in `hooks/explore-only.pl` to enforce this (see Hooks).
-- `code-reviewer` and `security-engineer` cannot edit files, so their review stays independent of the fix.
+- `code-reviewer` and `security-engineer` cannot use the Edit and Write tools, so their review stays independent of the fix. They keep Bash, which could still write files or run `claude`, so this is a guardrail backed by their instructions, not a sandbox.
 
 A new feature usually flows like this. Small changes skip the steps they don't need.
 

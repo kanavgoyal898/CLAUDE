@@ -208,10 +208,19 @@ sub read_raw {
 sub scan_file {
     my ($s, $path, $ctx, $what) = @_;
     my $file = BashCommand::resolve($ctx->{dir}, $path, $ctx->{vars});
-    # A file the subshell rule made unknown cannot be found, so fail closed.
-    $s->{on}{unknown}->($what)
-        if !defined $file && (!defined $ctx->{dir} || BashCommand::depends_on_unknown($path, $ctx->{vars}));
-    return unless defined $file && -f $file;
+    # A path only the shell knows, such as F=$(mktemp), or one the subshell rule made unknown,
+    # cannot be read, so fail closed.
+    $s->{on}{unknown}->($what) unless defined $file;
+    # A heredoc in the command may write this file, as in cat > body.md <<EOF, whether or not an
+    # old copy exists, so its text is checked too. A file that does not exist yet and no
+    # heredoc writes comes from cp, curl or a script, so it cannot be read: fail closed.
+    my $heredoc = $s->{command} =~ /<<-?\s*['"]?[A-Za-z0-9_]/;
+    $s->{on}{text}->($what, $s->{command}) if $heredoc;
+    if (!-e $file) {
+        $s->{on}{unknown}->("$what, which does not exist yet; write it in an earlier command") unless $heredoc;
+        return;
+    }
+    return unless -f $file;
     my $text = decode_text(read_raw($file) // '');
     $s->{on}{text}->($what, $text) if defined $text;
 }

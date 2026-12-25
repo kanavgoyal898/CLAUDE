@@ -98,6 +98,11 @@ fresh r6e; printf 'fix: x %s\n' "$rocket" > "$repo/msg.txt"
            expect 2 "a commit -F from an unknown variable blocks" "F=$repo/msg.txt; (F=x); git commit --allow-empty -F \$F"
 fresh r6f; printf 'done %s\n' "$rocket" > "$repo/body.md"
            expect 2 "a variable that points to an unknown one blocks" "F=$repo/body.md; (F=x); G=\$F; gh pr create --title x --body-file \$G"
+# A body file from $(mktemp) cannot be read, and one the same command writes does not exist yet.
+fresh r6g; expect 2 "a --body-file from \$(mktemp) blocks"        "F=\$(mktemp); gh pr create --title x --body-file \$F"
+           expect 2 "a commit -F from \$(mktemp) blocks"          "F=\$(mktemp); git commit --allow-empty -F \$F"
+fresh r6h; expect 2 "an emoji in a body file the command writes is blocked" "cat > $tmp/new.md <<'EOF'"$'\n'"done $rocket"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new.md"
+           expect 0 "a clean body file the command writes runs"   "cat > $tmp/new2.md <<'EOF'"$'\n'"done"$'\n'"EOF"$'\n'"gh pr create --title x --body-file $tmp/new2.md"
 fresh r7;  expect 2 "an emoji in a -aF file is blocked"        "git commit -aF $tmp/msg.txt"
 fresh r8;  mkdir "$repo/sub"; printf 'hi %s\n' "$rocket" > "$repo/top.md"; git -C "$repo" add top.md
            git -C "$repo" config diff.relative true

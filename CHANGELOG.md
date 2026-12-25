@@ -21,6 +21,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `agents/` with 11 Claude Code subagents: product manager, software architect, frontend, backend, database, AI/ML and infrastructure engineers, research scientist, QA engineer, code reviewer and security engineer. Each picks its own skills, from Anthropic's only, and may start only the built-in Explore agent. `hooks/explore-only.pl` enforces that from each agent's frontmatter, and blocks if the hook script is missing, with 70 tests run in CI. `scripts/check.sh` now checks each agent file for frontmatter, a description, a name that matches the file name and the hook, with 11 new tests. (#21)
 - `skills/` with the `handoff` skill, and `hooks/handoff.pl`, a SessionStart hook that points a new session to an untracked `HANDOFF.md`, with 20 tests run in CI. `scripts/check.sh` now checks each skill folder for a `SKILL.md` with a matching name and a description of 1 to 1024 characters, with 11 new tests. Decision 0001 splits guidance between rules, workflows, hooks, skills and agents, and each workflow step in `CLAUDE.md` names its owner (#27).
 - README section "What's in this repo" that defines hooks, skills, agents and templates and lists each one (#28).
+- `bootstrap` skill: sets up a new repo, or adds missing standard files, from `templates/` without overwriting, then a private HTTPS remote, squash-only merges and branch protection after approval. `CLAUDE.md` now points to it for repo setup and templates (#29).
 
 ### Changed
 

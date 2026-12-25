@@ -13,3 +13,9 @@ One entry for each PR a session opens, newest at the end.
 - Done: added `.gitmessage`, `.gitignore`, `.gitattributes`, `.env.example`, `dependabot.yml`, and CI and release-please workflows to `templates/`. This repo got its own `dependabot.yml` and `.gitignore`.
 - Learned: release-please-action is at v5.0.4, but its README still shows v4. With no inputs, it reads `release-please-config.json` and `.release-please-manifest.json`. A full `cp -Rn templates/.` into a fresh repo tracks all 21 files and ignores `.env` and `HANDOFF.md`. A `.gitignore` inside `templates/` is live for this repo, so it is stored as `gitignore`. Dependabot needs `/templates` listed to update the template workflows.
 - Failed: nothing.
+
+## 2026-12-25: More detailed PR and issue templates (#13)
+
+- Done: the PR template now has related issues, type of change, screenshots, breaking changes and a checklist, on top of the four required sections. The issue forms gained pre-submit checks, dropdowns and more fields.
+- Learned: issue forms reject duplicate field ids, so the YAML check now also tests for them.
+- Failed: nothing.

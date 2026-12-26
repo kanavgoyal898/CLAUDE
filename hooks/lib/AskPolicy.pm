@@ -66,7 +66,7 @@ sub load_policy {
         next if $text =~ /^\s*(?:#|$)/;
         my ($pattern, $reason) = $text =~ /^(.*?)\s{2,}#\s+(.*?)\s*$/ ? ($1, $2) : ($text, "it matches the $o->{name} policy");
         my $re = eval { qr/$pattern/ } or next;
-        push @rules, { re => $re, reason => $reason };
+        push @rules, { re => $re, reason => $reason, text => $pattern };
     }
     return @rules;
 }
@@ -146,7 +146,7 @@ sub ask {
     print JSON::PP->new->utf8->canonical->encode({ hookSpecificOutput => {
         hookEventName            => 'PreToolUse',
         permissionDecision       => 'ask',
-        permissionDecisionReason => "$o->{name}: this command $reason: $shown",
+        permissionDecisionReason => "$o->{name}: " . ($o->{what} // 'this command') . " $reason: $shown",
     } }), "\n";
     exit 0;
 }

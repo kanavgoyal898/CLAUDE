@@ -96,9 +96,7 @@ sub add_plugin {
     claude(qw(plugin install), @USER, $id);
     # Look at what is there, whatever install said: it can fail after turning the plugin on, and
     # it also turns on the plugins this one depends on.
-    my $after = installed();
-    if (!exists $after->{$id}) { save($state, $id, undef); return $after }
-    return settle($id, $state, $before, $after);
+    return settle($id, $state, $before, installed());
 }
 
 # Switches off $id and everything else that came on since $before. Returns what is installed.

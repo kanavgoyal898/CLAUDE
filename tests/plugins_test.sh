@@ -17,7 +17,7 @@ check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
 state="$HOME/.claude/claude-plugins-state.json"
 HAVE='[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]'
 # reset [list]: forget earlier runs and start from these plugins.
-reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
+reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
 is()    { [ "$(ID="$1" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) { print $_->{enabled} ? "on" : "off" if $_->{id} eq $ENV{ID} && $_->{scope} eq "user" }' "$FAKE/list.json")" = "$2" ]; }
 run()   { : > "$CALLS"; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
@@ -25,6 +25,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
 # and turns on dependencies, and disabling a plugin that is off is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
+#   partial: installs only the dependencies, then exits 1.
 #   deps: "<id> <dependency id>" lines.           nolist: `plugin list` fails.
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
 #!/usr/bin/env perl
@@ -50,7 +51,9 @@ if ($do eq 'install') {
 } elsif (!$it) { refuse("$id is not installed")
 } elsif ($do eq 'disable') { refuse("$id is already disabled at user scope") unless $it->{enabled}; $it->{enabled} = JSON::PP::false
 } elsif ($do eq 'uninstall') { @$list = grep { $_ != $it } @$list }
+@$list = grep { $_->{id} ne $id } @$list if $do eq 'install' && grep { $_ eq $cmd } lines_of('partial');
 store($list);
+refuse('it stopped halfway') if grep { $_ eq $cmd } lines_of('partial');
 refuse('it crashed') if grep { $_ eq $cmd } lines_of('crash');
 FAKE_CLAUDE
 for c in launchctl osascript; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$CALLS"\n' "$c" > "$tmp/bin/$c"; done
@@ -121,6 +124,8 @@ reset; echo "plugin install --scope user $N" > "$FAKE/crash"; run --apply
 check "an install that fails after turning it on is still switched off" 'is $N off'
 reset; echo "$N helper@other" > "$FAKE/deps"; run --apply --notify
 check "a dependency is switched off too"        'is helper@other off && grep "^osascript" "$CALLS" | grep -q helper@other'
+reset; echo "$N helper@other" > "$FAKE/deps"; echo "plugin install --scope user $N" > "$FAKE/partial"; run --apply
+check "a dependency is off when the install stops halfway" '[ "$got" -eq 1 ] && is helper@other off && is $N ""'
 reset '[{"id":"helper@other","scope":"user","enabled":true}]'; echo "$N helper@other" > "$FAKE/deps"; run --apply
 check "a dependency you had on stays on"        'is helper@other on && is $N off'
 reset "[]"; echo "$N helper@other" > "$FAKE/deps"; run --apply

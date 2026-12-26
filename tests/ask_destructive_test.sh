@@ -182,5 +182,14 @@ expect ask "rm after a ) in a heredoc body asks"          $'git commit -m "$(cat
 expect ask "rm after an EOF) end line asks"               $'git commit -m "$(cat <<\'EOF\'\nx\nEOF)"; rm -rf docs; echo "\nEOF\n)"'
 expect run "a body line that starts with EOF) runs"       $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nEOF) was the marker, see "docs"; rm -rf old\nEOF\n)"'
 
+# The command inside sh -c, eval and a quoted $( ) is checked too.
+expect ask "rm inside bash -c asks"                      "bash -c 'rm -rf docs'"
+expect ask "rm inside sh -c after cd asks"               'sh -c "cd src && rm -rf docs"'
+expect ask "rm after eval asks"                          'eval rm -rf docs'
+expect ask "rm inside a quoted \$( ) asks"                'echo "$(rm -rf docs)"'
+expect ask "rm inside an assigned \$( ) asks"             'x="$(rm -rf docs)"'
+expect run "echo of rm inside bash -c runs"              "bash -c 'echo rm -rf docs'"
+expect run "a heredoc message inside \$( ) runs"          $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nrm -rf docs is gone\nEOF\n)"'
+
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

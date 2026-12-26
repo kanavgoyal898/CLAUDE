@@ -83,6 +83,11 @@ fresh q1; expect 2 "a bad heredoc subject with quotes is blocked" "$(heredoc $'a
 fresh q2; expect 0 "a good heredoc with quotes runs"              "$(heredoc $'fix: say "hi; there"\n\nIt\'s (now) fine.\n\n'"$trailer")"
 fresh q3; expect 2 "a heredoc with an apostrophe and no trailer is blocked" "$(heredoc $'fix: y\n\nIt\'s "a b" (now) fine.')"
 
+# A commit inside bash -c or eval is checked too.
+fresh n1; expect 2 "a bad subject inside bash -c is blocked"  "bash -c 'git commit -m \"add stuff\"'"
+fresh n2; expect 2 "a bad subject after eval is blocked"      "eval 'git commit -m \"add stuff\"'"
+fresh n3; expect 2 "an unreadable program that commits is blocked" 'eval "$GIT commit -m x"'
+
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
 

@@ -8,7 +8,7 @@ failures=0
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
-repo="$tmp/clone"; mkdir -p "$repo"
+repo="$tmp/CLAUDE"; mkdir -p "$repo"
 tar -C "$src" --exclude=./.git -cf - . | tar -C "$repo" -xf -
 n=0
 
@@ -171,6 +171,46 @@ mkdir -p "$home/.claude" "$home/ro"; printf '{}\n' > "$home/ro/settings.json"; l
 got=0; out=$(run install --apply) || got=$?
 chmod 755 "$home/ro"
 check "a read-only settings folder stops the run first" '[ "$got" -ne 0 ] && [ ! -e "$home/.claude/CLAUDE.md" ]'
+
+# Second review: words such as nan in a value, dangling links, a skills link of your own, hooks
+# under another matcher or another path, and a missing hook of your own.
+fresh
+mkdir -p "$home/.claude"; printf '{"env":{"MODE":"NaN","DIR":"/inf/x"}}\n' > "$home/.claude/settings.json"
+got=0; run install --apply > /dev/null || got=$?
+check "nan or inf in a value is fine"       '[ "$got" -eq 0 ]'
+mkdir -p "$repo/skills/zzgone"; printf -- '---\nname: zzgone\n---\n' > "$repo/skills/zzgone/SKILL.md"
+run install --apply > /dev/null; rm -rf "$repo/skills/zzgone"
+run install --apply > /dev/null
+check "install removes a link to a skill that is gone" '[ ! -L "$home/.claude/skills/zzgone" ]'
+mkdir -p "$repo/skills/zzgone"; printf -- '---\nname: zzgone\n---\n' > "$repo/skills/zzgone/SKILL.md"
+run install --apply > /dev/null; rm -rf "$repo/skills/zzgone"
+run uninstall --apply > /dev/null
+check "uninstall removes a dangling link into the clone" '[ ! -L "$home/.claude/skills/zzgone" ]'
+
+fresh
+mkdir -p "$home/.claude" "$home/dotfiles/skills/notes"; ln -s "$home/dotfiles/skills" "$home/.claude/skills"
+got=0; out=$(run install --apply) || got=$?
+check "a skills link of your own is refused" '[ "$got" -ne 0 ] && [ -L "$home/.claude/skills" ] && [ ! -e "$home/.claude/CLAUDE.md" ]'
+
+fresh
+mkdir -p "$home/.claude"; ln -s "$repo/skills" "$home/.claude/skills"
+run uninstall --apply > /dev/null
+check "uninstall removes a skills folder link into the clone" '[ ! -e "$home/.claude/skills" ]'
+
+fresh
+mkdir -p "$home/.claude"; ln -s "$repo" "$home/via"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash|Edit","hooks":[{"type":"command","command":"%s/hooks/guard-main.pl"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"%s/via/hooks/block-emoji.pl"}]}]}}\n' "$repo" "$home" > "$home/.claude/settings.json"
+run install --apply > /dev/null
+check "a hook under another matcher is not added twice" '[ "$(hooks | tr " " "\n" | grep -c "^guard-main.pl$")" = 1 ]'
+check "a hook through a linked path is not added twice" '[ "$(hooks | tr " " "\n" | grep -c "^block-emoji.pl$")" = 1 ]'
+run uninstall --apply > /dev/null
+check "uninstall removes a hook through a linked path" '! grep -q hooks/ "$home/.claude/settings.json"'
+
+fresh
+mkdir -p "$home/.claude"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/Volumes/work/tools/hooks/block-secrets.pl"}]}]}}\n' > "$home/.claude/settings.json"
+run install --apply > /dev/null
+check "a missing hook of your own stays"    'grep -q /Volumes/work/tools/hooks/block-secrets.pl "$home/.claude/settings.json"'
 
 # An unknown option is refused.
 fresh

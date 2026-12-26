@@ -18,6 +18,7 @@ use File::Path qw(make_path);
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use JSON::PP;
 use POSIX qw(strftime);
+use B ();
 
 my $USAGE = "Usage: scripts/install.sh [--apply]  or  scripts/uninstall.sh [--apply]\n";
 my $SAFE_PATH = qr{^[A-Za-z0-9_./@+-]+$};   # a path a hook command can hold without quotes
@@ -57,7 +58,13 @@ if ($mode eq 'install') {
     plan_link("$claude/agents", "$repo/agents", "$claude/agents.bak");
     my $skills_ok = 1;
     if (-l "$claude/skills") {
-        # A link for the whole folder, from an older install: replace it with a real folder.
+        # A link for the whole folder into this clone, from an older install: replace it with a
+        # real folder. A link elsewhere holds skills of your own, so leave it to you.
+        if (!points_into_repo("$claude/skills")) {
+            die "$claude/skills is a link to " . readlink("$claude/skills") . ", which holds skills of your own.\n",
+                "Link this clone's skills there by hand, or replace the link with a folder, then run this again.\n",
+                "Nothing was changed.\n";
+        }
         my $backup = free_name("$claude/skills.bak.$stamp");
         push @plan, ['backup', "$claude/skills -> $backup", sub { rename "$claude/skills", $backup or die "Cannot move $claude/skills to $backup: $!\n" }];
         $skills_ok = 0;
@@ -66,8 +73,15 @@ if ($mode eq 'install') {
         next unless -f "$repo/skills/$skill/SKILL.md";
         plan_link("$claude/skills/$skill", "$repo/skills/$skill", "$claude/skills.bak/$skill", $skills_ok);
     }
+    # A link to a skill this clone no longer has, such as one that was renamed.
+    for my $name ($skills_ok ? list_dir("$claude/skills") : ()) {
+        my $link = "$claude/skills/$name";
+        next unless -l $link && !-e $link && points_into_repo($link);
+        push @plan, ['remove', "$link -> " . readlink($link) . " (the skill is gone)", sub { unlink $link or die "Cannot remove $link: $!\n" }];
+    }
 } else {
-    for my $link ("$claude/CLAUDE.md", "$claude/agents", map { "$claude/skills/$_" } list_dir("$claude/skills")) {
+    my @skills = -l "$claude/skills" ? ("$claude/skills") : map { "$claude/skills/$_" } list_dir("$claude/skills");
+    for my $link ("$claude/CLAUDE.md", "$claude/agents", @skills) {
         next unless -l $link && points_into_repo($link);
         push @plan, ['remove', "$link -> " . readlink($link), sub { unlink $link or die "Cannot remove $link: $!\n" }];
     }
@@ -132,17 +146,26 @@ sub inside {
     return $path eq $dir || index($path, "$dir/") == 0;
 }
 
+# True when a link resolves into this clone; a dangling link counts by where it points.
 sub points_into_repo {
     my ($link) = @_;
     my $real = abs_path($link);
-    return defined $real && inside($real, $repo);
+    if (!defined $real) {
+        my $target = readlink($link) // return 0;
+        $target = dirname($link) . "/$target" unless $target =~ m{^/};
+        my $dir = abs_path(dirname($target)) // return 0;
+        $real = "$dir/" . basename($target);
+    }
+    return inside($real, $repo);
 }
 
-# The script a hook command runs when it is a bare path to a script in a hooks folder, else undef.
+# The script a hook command runs, resolved through links when it exists, when the command is a
+# path to a script in a hooks folder, with or without arguments; else undef.
 sub hook_script {
     my ($hook) = @_;
     return unless ref $hook eq 'HASH' && defined $hook->{command} && !ref $hook->{command};
-    return $hook->{command} =~ m{^(/\S*/hooks/[^/\s]+)$} ? $1 : undef;
+    my ($path) = $hook->{command} =~ m{^(/\S*/hooks/[^/\s]+)(?:\s|$)} or return;
+    return -e $path ? abs_path($path) // $path : $path;
 }
 
 # True for a hook of this clone, or one whose script is gone but has the name of one of this
@@ -151,7 +174,20 @@ sub ours_or_gone {
     my ($script) = @_;
     return 0 unless defined $script;
     return 1 if inside($script, $hooks_dir);
-    return !-e $script && -e "$hooks_dir/" . basename($script);
+    # Only a path that ends like this clone's, such as /old/place/CLAUDE/hooks/guard-main.pl.
+    my $tail = basename($repo) . '/hooks/' . basename($script);
+    return !-e $script && -e "$hooks_dir/" . basename($script) && $script =~ m{/\Q$tail\E$};
+}
+
+# False when a number in the data is infinite or not a number, which JSON cannot hold.
+sub finite {
+    my ($v) = @_;
+    return !grep { !finite($_) } @$v if ref $v eq 'ARRAY';
+    return !grep { !finite($_) } values %$v if ref $v eq 'HASH';
+    return 1 if ref $v || !defined $v;
+    my $flags = B::svref_2object(\$v)->FLAGS;
+    return 1 unless $flags & (B::SVf_NOK() | B::SVf_IOK());
+    return $v == $v && $v - $v == 0;
 }
 
 sub read_json {
@@ -195,7 +231,7 @@ sub plan_settings {
 
     # Check now, before any step runs, that the file will read back the same and can be written.
     my $back = eval { $JSON->decode($text) };
-    if (!$back || $JSON->encode($back) ne $text || $text =~ /\b(?:-?inf|nan)\b/i) {
+    if (!$back || $JSON->encode($back) ne $text || !finite($settings)) {
         die "$path holds a value that would not be written back the same, such as a number too big\n",
             "for JSON. Fix it, then run this again. Nothing was changed.\n";
     }
@@ -231,15 +267,17 @@ sub install_settings {
         });
     }
     for my $event (sort keys %{ $wanted->{hooks} }) {
+        my $groups = $hooks->{$event} //= [];
+        die "settings.json has hooks.$event that is not a list. Fix it, then run this again.\n" unless ref $groups eq 'ARRAY';
+        # A hook already there under any matcher is not added again.
+        my %have = map { (hook_script($_) // '') => 1 } map { @{ $_->{hooks} } }
+                   grep { ref $_ eq 'HASH' && ref $_->{hooks} eq 'ARRAY' } @$groups;
         for my $want (@{ $wanted->{hooks}{$event} }) {
-            my $groups = $hooks->{$event} //= [];
-            die "settings.json has hooks.$event that is not a list. Fix it, then run this again.\n" unless ref $groups eq 'ARRAY';
             my ($group) = grep { ref $_ eq 'HASH' && ($_->{matcher} // '') eq ($want->{matcher} // '') && ref $_->{hooks} eq 'ARRAY' } @$groups;
             if (!$group) {
                 $group = { %$want, hooks => [] };
                 push @$groups, $group;
             }
-            my %have = map { (hook_script($_) // '') => 1 } @{ $group->{hooks} };
             for my $hook (@{ $want->{hooks} }) {
                 next if $have{ $hook->{command} };
                 push @{ $group->{hooks} }, $hook;

@@ -47,12 +47,13 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 ## Claude Code skills and agents
 
 - Check the skills and agents available in the current session. Prefer this setup's own, in `~/.claude/skills` and `~/.claude/agents`, and always run a built-in one that a rule or skill names, such as `/code-review`. Use another installed or built-in one when it fits the task better. Follow its instructions.
+- Anthropic's plugins supply methods; this setup supplies the rules. When one of their skills, commands or agents helps with a step, the skill or workflow here still decides the order, approvals, git, tests and writing style. Only the main session starts a plugin's agents. When a plugin is switched off, find its skills with `catalog` and go on without its agents; when it is not installed, go on without it and say so.
 - Hand role-specific work to the matching agent in `~/.claude/agents`: architect, product designer, frontend, backend, database, AI/ML, infrastructure and site reliability engineers, researcher, QA, code reviewer, security and adversarial security engineers, maintenance engineer, documentation engineer, software intern. They return reports; git, PRs and questions for me stay in the main session.
 - Rules in this file say what must be true; Workflows give the order of steps and their owners; hooks and permission rules enforce what a script can check; skills in `~/.claude/skills` hold the procedures the main session runs ("Main session only") and the methods agents may load too; agents do isolated work and report. Where a rule names a skill, follow that skill for the steps.
 - When a hook blocks a command, never work around it: no retry through `bash -c`, `eval`, a wrapper script or an alias. Fix what it found, or report the block and why it fired.
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
-- Don't install plugins or skills, or change their configuration, unless asked.
+- Don't install plugins or skills, or change their configuration, unless asked. The weekly job in `scripts/plugins.pl` is the exception: it installs Anthropic's new plugins switched off.
 - Brief each agent as a newcomer: the goal, the files, the constraints, what is already known, and the check that proves it done. Run independent agents in parallel; never let two edit the same files. Give each agent that edits files in parallel `isolation: worktree`, then merge their branches one at a time and run the full check after each. Before you act on an agent's claim that something passed, re-run one of its commands yourself.
 - The main session picks the model and effort for each spawn from the job and the problem: a stronger model or more effort for design, security and hard debugging, less for searches and mechanical edits. Agent and skill frontmatter leaves `model` and `effort` unset, so they inherit.
 
@@ -60,24 +61,27 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 
 The workflows below cover features, bugs, performance and reviews. For other work, start here.
 
-| Task | Skill | Agents |
-| --- | --- | --- |
-| New repo or missing standard files | `bootstrap` | |
-| Unfamiliar repo | `onboard` | `Explore` for broad searches |
-| UI flow, layout or wording | `scope` | `product-designer`, then `frontend-engineer` |
-| Design across packages, APIs or data | `architecture` | `software-architect`; `database-engineer` for schemas |
-| Hard bug or flaky test | `debug` | `qa-engineer` |
-| Slow code or a performance target | `performance` | `research-scientist`; `site-reliability-engineer` for profiling |
-| Refactor or cleanup | `refactor` | `maintenance-engineer` to find the work |
-| Docs or docs drift | `documentation` | `documentation-engineer` |
-| Security design or review | `security` | `security-engineer`; `adversarial-security-engineer` to prove a finding |
-| Dependency upgrade | `upgrade` | |
-| Issues, PRs and alerts to sort | `triage` | |
-| Deploy, outage or postmortem | `deploy`, `incident` | `infrastructure-engineer`, `site-reliability-engineer` |
-| Release | `release` | |
-| A repo I don't own | `contribute` | |
-| Lessons from finished work | `retro` | `software-intern` |
-| An agreed backlog, unattended | `autopilot` | |
+| Task | Skill | Agents | From Anthropic's plugins |
+| --- | --- | --- | --- |
+| New repo or missing standard files | `bootstrap` | | `claude-code-setup:claude-automation-recommender` |
+| Unfamiliar repo | `onboard` | `Explore` for broad searches | `feature-dev:code-explorer` agent |
+| UI flow, layout or wording | `scope` | `product-designer`, then `frontend-engineer` | `frontend-design:frontend-design`, `example-skills:webapp-testing` |
+| Design across packages, APIs or data | `architecture` | `software-architect`; `database-engineer` for schemas | `feature-dev:code-architect` agent |
+| Hard bug or flaky test | `debug` | `qa-engineer` | `pr-review-toolkit:silent-failure-hunter` agent |
+| Slow code or a performance target | `performance` | `research-scientist`; `site-reliability-engineer` for profiling | |
+| Refactor or cleanup | `refactor` | `maintenance-engineer` to find the work | `code-simplifier:code-simplifier` agent; `code-modernization:modernize` for a legacy system |
+| Docs or docs drift | `documentation` | `documentation-engineer` | `pr-review-toolkit:comment-analyzer` agent; `claude-md-management:claude-md-improver` |
+| Security design or review | `security` | `security-engineer`; `adversarial-security-engineer` to prove a finding | `claude-security:claude-security` for a full scan |
+| Dependency upgrade | `upgrade` | | |
+| Issues, PRs and alerts to sort | `triage` | | |
+| Deploy, outage or postmortem | `deploy`, `incident` | `infrastructure-engineer`, `site-reliability-engineer` | |
+| Release | `release` | | |
+| A repo I don't own | `contribute` | | |
+| Lessons from finished work | `retro` | `software-intern` | |
+| An agreed backlog, unattended | `autopilot` | | |
+| Claude API, MCP server, plugin or skill | | `ai-ml-engineer`, `backend-engineer` | `claude-api:claude-api`, `mcp-server-dev:build-mcp-server`, `plugin-dev:plugin-structure`, `skill-creator:skill-creator` |
+| Word, PowerPoint, Excel or PDF file | | | `document-skills` |
+| Legal, finance, sales, science or other office work | `catalog` | | Found by `catalog` |
 
 ## Workflows
 

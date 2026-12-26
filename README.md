@@ -46,7 +46,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 
 ### Skill and agent lists
 
-The 20 skills are in [Skill list](#skill-list) and the 16 agents in [Agent list](#agent-list).
+The 21 skills are in [Skill list](#skill-list) and the 16 agents in [Agent list](#agent-list).
 
 ### Template list
 
@@ -67,7 +67,7 @@ The 20 skills are in [Skill list](#skill-list) and the 16 agents in [Agent list]
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Prefer this setup's own skills and agents over other installed ones, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/`. Never work around a hook block. How to brief agents, worktrees for agents that edit in parallel, re-running one command an agent says passed, a rule that the main session picks the model and effort for each spawn (frontmatter leaves them unset), and a routing table from task to skill and agents |
+| Claude Code skills and agents | Prefer this setup's own skills and agents over other installed ones, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/`. Never work around a hook block. How to brief agents, worktrees for agents that edit in parallel, re-running one command an agent says passed, a rule that the main session picks the model and effort for each spawn (frontmatter leaves them unset), how Anthropic's plugins fit under these rules, and a routing table from task to skill, agents and plugin skills |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams, each step with its owner |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
@@ -127,6 +127,24 @@ Install the Claude Code setup from https://github.com/kanavgoyal898/CLAUDE on th
 Do not edit ~/.claude/settings.json or anything else in ~/.claude yourself; only the script
 changes them. If a step fails, stop and show me the error.
 ```
+
+## Anthropic's plugins
+
+`scripts/plugins.pl` installs the Claude Code plugins Anthropic writes and keeps them current. It is optional, separate from `scripts/install.sh`, and needs `claude` in your PATH.
+
+```sh
+scripts/plugins.pl                # dry run: list what is missing
+scripts/plugins.pl --apply        # install what is new, update the rest
+scripts/plugins.pl --schedule     # do that every Monday at 11:17 (macOS)
+scripts/plugins.pl --unschedule   # stop
+```
+
+- **Which plugins:** the ones Anthropic's six catalogs on GitHub label as Anthropic's and keep in the same repo. `anthropics/skills` and `anthropics/life-sciences` name no authors, so everything they keep in their own repo counts. The catalogs also list other companies' plugins; those are left out. The rule and the list of catalogs are in `scripts/lib/AnthropicPlugins.pm`.
+- **Switched off at first:** plugins can run hooks and connect to outside services, so a new one is installed switched off. Turn one on with `claude plugin enable <plugin>@<catalog>`. So are the plugins it depends on. If one cannot be switched off, the script removes it again and tells you. After that its state is yours: one you turn on stays on, and one you uninstall is not installed again. It keeps track in `~/.claude/claude-plugins-state.json`.
+- **Turn these on for the routing table:** `CLAUDE.md` sends work to agents, and agents exist only while their plugin is on: `feature-dev`, `pr-review-toolkit` and `code-simplifier`, each `@claude-plugins-official`.
+- **Used while off:** the `catalog` skill reads a switched-off plugin's skills when a task needs one, so sessions stay small.
+- **The weekly job:** it shows a notification when it installs something or fails, and logs to `~/Library/Logs/claude-plugins.log`. A Mac that was asleep runs it on waking. It runs a copy of the script in `~/.claude/plugins-job`, because macOS keeps background jobs out of Desktop, Documents and Downloads, where a clone may be. Run `--schedule` again after a pull that changes the script, and `--unschedule` to remove the job and the copy.
+- **Updates run new code:** an update to a plugin that is on takes effect in your next session without a review. That is the cost of staying current.
 
 ## Subagents
 
@@ -209,6 +227,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 | `architecture` | Designs a change that spans packages or alters an API, protocol, data model or dependency, and agents may use it. It maps the components and boundaries the change touches, states requirements with numbers, assumptions and what is out of scope, and compares two or three real options on complexity, risk, cost to change later and what each rules out. It recommends the simplest one that works, and designs the parts that are hard to change: interfaces, data and migrations, boundaries, failure and security. It draws them in Mermaid, splits the work into small PRs with checks and owners, and writes a decision record for a consequential choice. `software-architect` may load it |
 | `autopilot` | Finishes an agreed backlog without you at the keyboard, main session only. It loads `HANDOFF.md`, finishes half-done work first, then builds each agreed item as one PR: the repo's workflow with tests first, `pr`, then `merge` with its reviews and green CI. Starting autopilot is the go-ahead for those merges and for the releases the backlog names, nothing else: not for PRs it did not open, merges that deploy, or new items, which it adds to Open decisions instead of Next. The ask rules still stop force pushes, releases and settings changes, and in a headless session that means they are refused; autopilot cannot turn them off and records them instead. Decisions that are yours go under Open decisions in `HANDOFF.md`. It hands off to a fresh session every two or three PRs, or after a compaction. `scripts/autopilot.sh` starts each session, and a stop file, a waiting file or two sessions with no new commit end the loop |
 | `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one. It copies `templates/` without overwriting, removes what the project does not need, fills in the facts, and connects a private HTTPS remote. GitHub creates `main`, so no commit lands on it. After you approve, it turns on squash-only merges, branch auto-delete and branch protection, and says what a free plan refuses |
+| `catalog` | Finds and uses a skill from Anthropic's installed plugins, including those switched off, and agents may use it. `find.pl` searches their names and descriptions; the skill then reads the best match and follows its method within the rules in `CLAUDE.md`. It never switches a plugin on: it gives you the command and names the outside services the plugin connects to. See [Anthropic's plugins](#anthropics-plugins) |
 | `contribute` | Sends a change to someone else's repo, main session only. Their `CONTRIBUTING.md`, templates, style and checks win over your defaults, but nothing public goes out without your approval: each issue, PR, comment and fork is shown first. It reads their AI policy and stops if they forbid AI help, and says when a CLA or DCO sign-off is needed. It sends security bugs through `SECURITY.md`, never a public issue. It searches for the same issue or PR, opens an issue first for anything bigger than a small fix, builds with tests in their framework, and runs their full check. Then it fills in their PR template and answers review, with each reply shown to you first |
 | `debug` | Fixes a bug from its root cause, and agents may use it. It reproduces the bug with the smallest failing input (counting failures over 20 runs when it is flaky), writes the failing test with the real input, and narrows the cause by testable hypotheses: halving the input, the path or the history with `git bisect run` in a scratch clone. It states the cause with evidence, makes the smallest fix, checks that the test fails without it, runs the full check, and lists the same mistake elsewhere. If it cannot reproduce the bug, it adds the logging that would explain the next failure instead of guessing |
 | `deploy` | Deploys a service, main session only. It finds how the repo deploys (by hand or by a workflow, the environments, the running version, health signals and rollback), and stops and asks when the repo does not say. It reads the default branch from the remote without touching your checkout. It requires every Actions run, check run and commit status on that commit to pass, and lists skipped ones as risks. Then it pins the SHA and deploys from a worktree of it. It shows you a plan per environment: each command, the dry-run output masked at the source, risks, the health checks with their healthy values and watch time, and the rollback with its trigger. It goes on only after you approve, staging before production with a fresh production dry run, and applies saved plans as approved. It rolls back when a signal fires, or fixes forward when a migration rules a rollback out. A failed rollback stops it and goes to `site-reliability-engineer`. In a repo that deploys on push, the plan comes before the merge, and `merge` asks for it |

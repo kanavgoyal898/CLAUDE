@@ -1,0 +1,232 @@
+#!/usr/bin/env perl
+# Installs Anthropic's own Claude Code plugins and keeps them current.
+#
+#   scripts/plugins.pl                      dry run: list what is missing
+#   scripts/plugins.pl --apply              add catalogs, install what is new, update the rest
+#   scripts/plugins.pl --apply --notify     the same, with a macOS notification about new plugins
+#   scripts/plugins.pl --schedule           run --apply --notify once a week (macOS)
+#   scripts/plugins.pl --unschedule         stop that
+#
+# A new plugin is installed switched off: its hooks and servers would otherwise run before you
+# have seen them. The catalog skill can still read its skills. After that its state is yours: a
+# plugin you switch on stays on, and one you uninstall is not installed again.
+use strict;
+use warnings;
+use File::Basename qw(dirname);
+use File::Copy qw(copy);
+use File::Path qw(make_path remove_tree);
+use FindBin qw($RealBin);
+use JSON::PP;
+use lib "$RealBin/lib";
+use AnthropicPlugins qw(catalog_repos config_dir known_catalogs own_plugins read_json);
+
+my $LABEL  = 'com.claude-config.plugins';
+my %WEEKLY = (Weekday => 1, Hour => 11, Minute => 17);   # a Mac asleep then runs it on waking
+my @USER   = qw(--scope user);                           # never a project's own install
+
+my %opt;
+for (@ARGV) {
+    die "Unknown option $_. See the top of scripts/plugins.pl.\n" unless /^--(apply|notify|schedule|unschedule)$/;
+    $opt{$1} = 1;
+}
+die "HOME is not set.\n" unless length($ENV{HOME} // '');
+my $state_file = config_dir() . '/claude-plugins-state.json';   # { id => "installing" or "done" }
+# macOS keeps background jobs out of Desktop, Documents and Downloads, where a clone may be, so
+# the weekly job runs its own copy of this script.
+my $job_dir    = config_dir() . "/plugins-job";
+my $plist      = "$ENV{HOME}/Library/LaunchAgents/$LABEL.plist";
+my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
+my (@failed, @new, @still_on);
+
+if ($opt{schedule})   { schedule();   exit 0 }
+if ($opt{unschedule}) { unschedule(); exit 0 }
+eval { sync(); 1 } or failed('sync', $@);
+notify() if $opt{apply} && $opt{notify} && (@new || @failed);
+exit(@failed ? 1 : 0);
+
+sub sync {
+    print scalar(localtime), "\n" if $opt{apply};
+    my $known = known_catalogs();
+    my @missing = grep { !$known->{$_} } catalog_repos();
+    if ($opt{apply}) {
+        claude(qw(plugin marketplace add), $_) for @missing;
+        $known = known_catalogs();
+        claude(qw(plugin marketplace update), $_->{name}) for values %$known;
+        $known = known_catalogs();
+    } else {
+        print "add      $_\n" for @missing;
+    }
+
+    my $state = -e $state_file ? read_json($state_file) : {};
+    my $have = installed();
+    my $updated = 0;
+    for my $repo (grep { $known->{$_} } catalog_repos()) {
+        my $own = eval { own_plugins($known->{$repo}) };
+        if (!$own) { failed($repo, $@); next }
+        for my $id (sort keys %$own) {
+            my $was = $state->{$id} // '';
+            if (!exists $have->{$id}) {
+                next if $was eq 'done';                # you uninstalled it
+                print "install  $id (switched off)\n";
+                if ($opt{apply}) { $have = add_plugin($id, $state) } else { push @new, $id }
+            } elsif ($opt{apply}) {
+                # Still "installing": an earlier run stopped before the plugin was off.
+                if ($was eq 'installing') {
+                    my %others = %$have;
+                    delete $others{$id};
+                    $have = settle($id, $state, \%others, $have);
+                }
+                save($state, $id, 'done') if !$was;
+                $updated++ if exists $have->{$id} && claude(qw(plugin update), @USER, $id);
+            }
+        }
+    }
+
+    if ($opt{apply}) {
+        printf "%d installed, %d checked for updates, %d failed.\n", scalar @new, $updated, scalar @failed;
+        print "Turn one on with: claude plugin enable <name>\n" if @new;
+    } else {
+        print @new || @missing ? "Dry run: nothing changed. Run again with --apply.\n" : "Nothing new.\n";
+    }
+}
+
+# Installs a plugin and leaves it off. The state says "installing" until that is done, so the
+# next run finishes one that stopped in between. Returns what is installed afterwards.
+sub add_plugin {
+    my ($id, $state) = @_;
+    my $before = installed();
+    save($state, $id, 'installing');
+    claude(qw(plugin install), @USER, $id);
+    # Look at what is there, whatever install said: it can fail after turning the plugin on, and
+    # it also turns on the plugins this one depends on.
+    return settle($id, $state, $before, installed());
+}
+
+# Switches off $id and everything else that came on since $before. Returns what is installed.
+sub settle {
+    my ($id, $state, $before, $after) = @_;
+    my @woke = grep { $after->{$_} && !$before->{$_} } sort keys %$after;
+    capture(1, 'claude', qw(plugin disable), @USER, $_) for @woke;
+    my $now = @woke ? installed() : $after;
+    # One that will not switch off is removed, so it never runs unseen, unless you had it before.
+    my @stuck = grep { $now->{$_} } @woke;
+    capture(1, 'claude', qw(plugin uninstall), @USER, $_) for grep { !exists $before->{$_} } @stuck;
+    $now = installed() if @stuck;
+    for my $one (@stuck) {
+        push @still_on, $one if $now->{$one};
+        failed($one, $now->{$one} ? "$one is STILL ON. Turn it off with: claude plugin disable $one"
+                                  : 'it could not be switched off, so it was removed again');
+    }
+    push @new, grep { exists $now->{$_} && !$now->{$_} && !exists $before->{$_} } $id, grep { $_ ne $id } @woke;
+    save($state, $id, !exists $now->{$id} ? undef : $now->{$id} ? 'installing' : 'done');
+    return $now;
+}
+
+sub save {
+    my ($state, $id, $value) = @_;
+    return if ($state->{$id} // '') eq ($value // '');
+    if (defined $value) { $state->{$id} = $value } else { delete $state->{$id} }
+    write_file($state_file, JSON::PP->new->utf8->pretty->canonical->encode($state));
+}
+
+sub write_file {
+    my ($file, $text) = @_;
+    make_path(dirname($file));
+    open my $out, '>', "$file.new" or die "Cannot write $file.new: $!\n";
+    print $out $text;
+    close $out or die "Cannot write $file.new: $!\n";
+    rename "$file.new", $file or die "Cannot write $file: $!\n";
+}
+
+# { id => is it on } for the plugins installed for you, not for one project.
+sub installed {
+    my ($ok, $text) = capture(0, 'claude', qw(plugin list --json));
+    die "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n" unless $ok;
+    my $list = eval { decode_json($text) };
+    die "`claude plugin list --json` did not print a JSON list.\n" unless ref $list eq 'ARRAY';
+    return { map { $_->{id} => ($_->{enabled} ? 1 : 0) } grep { ($_->{scope} // '') eq 'user' } @$list };
+}
+
+sub claude {
+    my @args = @_;
+    my ($ok, $text) = capture(1, 'claude', @args);
+    return 1 if $ok;
+    return failed("claude @args", $text);
+}
+
+sub failed {
+    my ($what, $why) = @_;
+    $why =~ s/[^\x20-\x7e]+/ /g;
+    push @failed, $what;
+    print STDERR "FAILED   $what: $why\n";
+    return 0;
+}
+
+# Runs a command without a shell. Returns (succeeded, its output), with errors when asked.
+sub capture {
+    my ($with_errors, @command) = @_;
+    my $pid = open(my $out, '-|') // die "Cannot fork: $!\n";
+    if (!$pid) {
+        open STDIN, '<', '/dev/null';
+        open STDERR, '>&', \*STDOUT if $with_errors;
+        exec { $command[0] } @command or do { print "cannot run $command[0]: $!"; exit 127 };
+    }
+    my $text = do { local $/; <$out> } // '';
+    return (close($out), $text);
+}
+
+sub notify {
+    my $text = join '. ',
+        (@still_on ? 'STILL ON: ' . join(', ', @still_on) : ()),
+        (@new ? 'New, switched off: ' . join(', ', @new) : ()),
+        (@failed ? scalar(@failed) . " failed, see $log" : ());
+    capture(1, 'osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Claude plugins"', '-e', 'end run', $text);
+}
+
+sub schedule {
+    die "--schedule needs macOS. On Linux, run scripts/plugins.pl --apply from cron.\n" unless $^O eq 'darwin';
+    my ($claude) = grep { -x "$_/claude" } split /:/, $ENV{PATH};
+    die "Cannot find claude in PATH.\n" unless $claude;
+    my %env = (PATH => "$claude:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+    $env{CLAUDE_CONFIG_DIR} = $ENV{CLAUDE_CONFIG_DIR} if $ENV{CLAUDE_CONFIG_DIR};
+    my $env  = join '', map { "<key>$_</key>" . string($env{$_}) } sort keys %env;
+    my $when = join '', map { "<key>$_</key><integer>$WEEKLY{$_}</integer>" } sort keys %WEEKLY;
+    for my $file (qw(plugins.pl lib/AnthropicPlugins.pm)) {
+        make_path(dirname("$job_dir/$file"));
+        next if "$RealBin/$file" eq "$job_dir/$file";
+        copy("$RealBin/$file", "$job_dir/$file") or die "Cannot write $job_dir/$file: $!\n";
+    }
+    chmod 0755, "$job_dir/plugins.pl";
+    my $args = join '', map { string($_) } '/usr/bin/perl', "$job_dir/plugins.pl", qw(--apply --notify);
+    make_path(dirname($log));
+    write_file($plist, <<"XML");
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key>@{[string($LABEL)]}
+<key>ProgramArguments</key><array>$args</array>
+<key>EnvironmentVariables</key><dict>$env</dict>
+<key>StartCalendarInterval</key><dict>$when</dict>
+<key>StandardOutPath</key>@{[string($log)]}
+<key>StandardErrorPath</key>@{[string($log)]}
+</dict></plist>
+XML
+    capture(1, 'launchctl', 'bootout', "gui/$</$LABEL");      # fails when it was not loaded
+    my ($ok, $why) = capture(1, 'launchctl', 'bootstrap', "gui/$<", $plist);
+    die "launchctl could not load $plist: $why\n" unless $ok;
+    print "Scheduled every Monday at $WEEKLY{Hour}:$WEEKLY{Minute}. Log: $log\n";
+}
+
+sub string {
+    my ($text) = @_;
+    $text =~ s/&/&amp;/g;
+    $text =~ s/</&lt;/g;
+    return "<string>$text</string>";
+}
+
+sub unschedule {
+    capture(1, 'launchctl', 'bootout', "gui/$</$LABEL");
+    unlink $plist or die "Cannot remove $plist: $!\n" if -e $plist;
+    remove_tree($job_dir);
+    print "The weekly job is removed.\n";
+}

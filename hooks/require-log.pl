@@ -30,7 +30,9 @@ sub check {
     my $changed = BashCommand::git_out($where, 'diff', '--name-only', $fork, $head, '--', $LOG);
     return if $changed =~ /\S/;
 
-    my $dirty = BashCommand::git_out($where, 'status', '--porcelain', '--', $LOG) =~ /\S/;
+    # The repo's config must not run a command through git status, so fsmonitor is off.
+    my $dirty = BashCommand::git_out($where, '-c', 'core.fsmonitor=false', '--no-optional-locks',
+                                     'status', '--porcelain', '--', $LOG) =~ /\S/;
     print STDERR "Blocked by require-log: this PR does not change $LOG since $base_ref.\n",
         "Your rules say each PR a session opens adds a dated $LOG entry: what was done, what was\n",
         "learned, what failed. Use the pr skill, or add a dated entry at the end of LOG.md,\n",

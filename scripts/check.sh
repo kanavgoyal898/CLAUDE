@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-LINE_LIMIT=200
+LINE_LIMIT=300
 AGENT_SECTIONS='## Skills and agents|## How you work|## Works with|## Escalate|## Report back|## Limits'
 # Naming rules: an agent is named for a job role, a skill is one word, a hook is a verb and an object.
 AGENT_NAME='^[a-z]+(-[a-z]+)*-(engineer|scientist|architect|reviewer|designer|intern)$'

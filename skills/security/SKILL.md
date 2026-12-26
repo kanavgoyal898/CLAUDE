@@ -1,6 +1,6 @@
 ---
 name: security
-description: Build and review code so it is hard to abuse - a threat model of what to protect and from whom, then a check of every trust boundary - input validation where data enters, escaping where it is used, auth and permissions, secrets, file, process and network access, crypto, dependencies and CI workflows - with each finding proven by a concrete input. Use when designing or changing anything that handles outside input, auth, secrets, files, commands, network calls or CI, and for a threat model. The built-in /security-review checks a diff; this is the method behind it.
+description: Build and review code so it is hard to abuse - a threat model of what to protect and from whom, then a check of every trust boundary - input validation where data enters, escaping where it is used, auth and permissions, secrets, file, process and network access, crypto, dependencies and CI workflows - with each finding proven by a concrete input. Use when designing or changing anything that handles outside input, auth, secrets, files, commands, network calls or CI, and for a threat model. The built-in /security-review checks one diff; this skill is the method for a threat model or a full review.
 ---
 
 # Security

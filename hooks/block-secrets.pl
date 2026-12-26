@@ -2,7 +2,8 @@
 # Claude Code PreToolUse hook for the Bash tool. It backs up the rules "never commit secrets"
 # and "never embed API keys": before `git commit` it blocks files that usually hold secrets
 # and added lines that look like a key or token, and before `gh pr` or `gh issue` create,
-# edit, comment, review or merge it checks the text. Exit 2 blocks the command and shows
+# edit, comment, review or merge, `gh release` create, edit or upload, `gh gist` create or
+# edit, and `gh api` it checks the text and the files they publish. Exit 2 blocks the command and shows
 # stderr to Claude; exit 0 lets it run.
 #
 # It never prints what it found, only where and what kind, so the secret does not reach the

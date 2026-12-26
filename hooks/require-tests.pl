@@ -6,7 +6,8 @@
 # other types, such as refactor, whose rule is that the same tests pass. A commit trailer
 # `No-Tests: <reason>` lets a PR through, in plain sight of the review. Exit 2 blocks.
 #
-# It is a backstop, not a gate: a PR it cannot compare runs.
+# It is a backstop, not a gate: a PR it cannot compare runs. When it cannot tell which repo
+# the command runs in, it blocks, as the other hooks do.
 use strict;
 use warnings;
 use FindBin;

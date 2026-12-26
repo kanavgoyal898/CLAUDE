@@ -6,6 +6,7 @@
 # does not count. Exit 2 blocks the command and shows stderr to Claude.
 #
 # It is a backstop, not a gate: a repo without a lockfile, or a PR it cannot compare, runs.
+# When it cannot tell which repo the command runs in, it blocks, as the other hooks do.
 use strict;
 use warnings;
 use FindBin;

@@ -176,6 +176,9 @@ expect ask "rm after a tab-indented end line asks"        $'echo "$(cat <<EOF\na
 expect ask "rm after \${x//(/} in a quoted \$( ) asks"    $'echo "$(echo ${x//(/})"; rm -rf docs; echo \')"\''
 expect ask "rm after a backtick in a quoted \$( ) asks"   $'echo "$(echo `echo \')`)"; rm -rf docs; echo \'a)"\''
 expect ask "rm after << in a bare (( )) asks"             $'echo "$(echo hi; ((x=1<<2))\n)"; rm -rf docs; echo "\n2\n)"'
+# macOS /bin/bash 3.2 closes a quoted $( ) at a ) in a heredoc body, and at a line EOF).
+expect ask "rm after a ) in a heredoc body asks"          $'git commit -m "$(cat <<\'EOF\'\nfix: x )"; rm -rf docs; echo "\nEOF\n)"'
+expect ask "rm after an EOF) end line asks"               $'git commit -m "$(cat <<\'EOF\'\nx\nEOF)"; rm -rf docs; echo "\nEOF\n)"'
 expect run "a body line that starts with EOF) runs"       $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nEOF) was the marker, see "docs"; rm -rf old\nEOF\n)"'
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."

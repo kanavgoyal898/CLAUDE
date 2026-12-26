@@ -189,11 +189,11 @@ expect 0 "commit on a detached HEAD runs"            detached   'git commit -m x
 expect 0 "commit outside a repo runs"                not-a-repo 'git commit -m x'
 expect 0 "other tools are ignored"                   on-main    'git commit -m x' Write
 
-# Input that is not JSON must not block every command.
 # A quote inside "$( )" starts a new quoting context: the heredoc body is one message.
 expect 0 "a quoted push inside a heredoc message runs" on-feature $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi; git push origin main; ok"\nEOF\n)"'
 expect 2 "a push after a heredoc message is checked"   on-feature $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi" ok\nEOF\n)" && git push origin main'
 
+# Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
 

@@ -38,6 +38,8 @@ use constant UNKNOWN_VALUE => '$(unknown)';
 # The most subshells open at once that the parser follows; past it the folder is unknown, so a
 # deeply nested command stays fast and still fails closed.
 use constant MAX_OPEN_SUBSHELLS => 64;
+# subst_end's answer when the text ends before the $( closes.
+use constant SUBST_OPEN => -1;
 
 # The Bash command and its folder from the hook input on stdin, or nothing for any other
 # input. Unreadable input must never block every command.
@@ -207,6 +209,9 @@ sub segments {
     };
     # Where the current (( )) arithmetic ends; << before it is a shift, not a heredoc.
     my $arith_end = 0;
+    # Set once a quoted $( ) cannot be read, so the rest of the command is not scanned again
+    # and again: each failed scan may run to the end of the text.
+    my $subst_failed = 0;
     my $i = 0;
     my $n = length $s;
     while ($i < $n) {
@@ -226,7 +231,9 @@ sub segments {
                 if ($d eq '\\' && $i + 1 < $n) { $word .= substr($s, $i + 1, 1); $i += 2; next }
                 # A $( ) inside the quotes is its own quoting context, so its quotes do not end
                 # the string. Kept as text, so "$(cat <<'EOF' ... EOF)" stays one word.
-                my $end = substr($s, $i, 2) eq '$(' && substr($s, $i, 3) ne '$((' ? subst_end($s, $i) : undef;
+                my $end = !$subst_failed && substr($s, $i, 2) eq '$(' && substr($s, $i, 3) ne '$(('
+                    ? quoted_subst_end($s, $i) : undef;
+                $subst_failed = 1 if !defined $end && substr($s, $i, 2) eq '$(';
                 if (defined $end) { $word .= substr($s, $i, $end - $i); $expands = 1; $i = $end; next }
                 $expands = 1 if $d eq '$' || $d eq '`';
                 $word .= $d;
@@ -302,52 +309,71 @@ sub segments {
     return @segments;
 }
 
-# The index just past the ) that closes the $( at $i, or undef when the parser cannot be sure
-# where Bash closes it; the caller then reads the text as it did before. A wrong end that is
-# too late would hide real commands inside a word, so this reads only a small part of the
-# syntax: plain text, ( ), \ escapes, '...', "..." with its own $( ), and heredocs whose
-# delimiter is a plain word, with end lines matched exactly as Bash does (leading tabs only
-# for <<-). Anything else, such as # comments, `...`, $'...', ${...}, $(( )) or an unclear
-# <<, gives undef. Each step matches at a position, so the scan stays linear.
-sub subst_end {
+# The index just past the ) that closes the "$( at $i, when every shell closes it there, or
+# undef; the caller then reads the text as it did before. A wrong end that is too late would
+# hide real commands inside a word. Bash 5 and zsh skip heredoc bodies when they look for the
+# ), but macOS /bin/bash 3.2 only matches parens and quotes, so a ) in a body ends it there.
+# The end is used when both readings agree, or when the paren reading never closes: bash 3.2
+# then fails with a syntax error and runs nothing.
+sub quoted_subst_end {
     my ($s, $i) = @_;
+    my $end = subst_end($s, $i, 1, 0);
+    return undef unless defined $end && $end > 0;
+    my $parens = subst_end($s, $i, 0, 0);
+    return undef unless defined $parens;
+    return $parens == $end || $parens == SUBST_OPEN ? $end : undef;
+}
+
+# The index just past the ) that closes the $( at $i, SUBST_OPEN when the text ends first, or
+# undef for syntax this scan does not read. It reads only plain text, ( ), \ escapes, '...',
+# "..." with its own $( ), and, when $heredocs is true, heredocs whose delimiter is a plain
+# word, with end lines matched exactly (leading tabs only for <<-). # comments, `...`, $'...',
+# ${...}, $(( )), (( )) and an unclear << give undef. Each step matches at a position, so a
+# scan is linear.
+sub subst_end {
+    my ($s, $i, $heredocs, $level) = @_;
+    return undef if $level >= MAX_OPEN_SUBSHELLS;
     my ($depth, @delims) = (1);
     pos($s) = $i + 2;
     while (1) {
         if ($s =~ /\G[^\\'"()<\n#`\$\{]+/gc) { next }
-        if ($s =~ /\G\\./gcs || $s =~ /\G'[^']*'/gc || $s =~ /\G<(?!<)/gc) { next }
-        if ($s =~ /\G\$(?![('{])/gc) { next }                      # $x, $?, a lone $
+        if ($s =~ /\G\\./gcs || $s =~ /\G<(?!<)/gc || $s =~ /\G\$(?![('{])/gc) { next }
+        if ($s =~ /\G'/gc) { return SUBST_OPEN unless $s =~ /\G[^']*'/gc; next }
         if ($s =~ /\G\$\((?!\()/gc) { $depth++; next }
         if ($s =~ /\G"/gc) {
             while (1) {
                 if ($s =~ /\G[^\\"\$`]+/gc || $s =~ /\G\\./gcs || $s =~ /\G\$(?![('{])/gc) { next }
                 if ($s =~ /\G\$\((?!\()/gc) {
-                    my $end = subst_end($s, pos($s) - 2);
-                    return undef unless defined $end;
+                    my $end = subst_end($s, pos($s) - 2, $heredocs, $level + 1);
+                    return $end unless defined $end && $end > 0;
                     pos($s) = $end;
                     next;
                 }
                 last;
             }
-            return undef unless $s =~ /\G"/gc;
-            next;
+            next if $s =~ /\G"/gc;
+            return pos($s) >= length $s ? SUBST_OPEN : undef;
         }
-        if ($s =~ /\G<<<[ \t]*/gc) { next }
-        if ($s =~ /\G<<(-?)[ \t]*(['"]?)([A-Za-z0-9_]+)\2(?=[\s;&|<>()]|\z)/gc) {
-            push @delims, [$3, $1 ? "\t*" : ''];
-            next;
-        }
-        if ($s =~ /\G\n/gc) {
-            for my $d (@delims) {
-                my ($word, $tabs) = @$d;
-                return undef unless $s =~ /\G.*?^$tabs\Q$word\E(?:\n|\z)/gcms;
+        if ($heredocs) {
+            if ($s =~ /\G<<<[ \t]*/gc) { next }
+            if ($s =~ /\G<<(-?)[ \t]*(['"]?)([A-Za-z0-9_]+)\2(?=[\s;&|<>()]|\z)/gc) {
+                push @delims, [$3, $1 ? "\t*" : ''];
+                next;
             }
-            @delims = ();
+            if ($s =~ /\G\n/gc) {
+                for my $d (@delims) {
+                    my ($word, $tabs) = @$d;
+                    return undef unless $s =~ /\G.*?^$tabs\Q$word\E(?:\n|\z)/gcms;
+                }
+                @delims = ();
+                next;
+            }
+        } elsif ($s =~ /\G(?:<<|\n)/gc) {
             next;
         }
         if ($s =~ /\G\((?!\()/gc) { $depth++; next }            # (( is arithmetic: not read here
         if ($s =~ /\G\)/gc) { return pos($s) if --$depth == 0; next }
-        return undef;                                   # end of text, or syntax not read here
+        return pos($s) >= length $s ? SUBST_OPEN : undef;       # end of text, or syntax not read
     }
 }
 

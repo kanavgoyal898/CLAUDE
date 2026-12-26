@@ -84,6 +84,31 @@ printf '~/\\.secrets/  # mine\n' > "$tmp/tilde"; policy="$tmp/tilde"
 expect ask "a custom ~/ rule without ^ asks"     "$home/.secrets/x" Write
 unset policy
 
+# Files found in the security review.
+expect ask "~/.claude.json asks"                 "$home/.claude.json"
+expect ask ".mcp.json asks"                      "$r/.mcp.json"
+expect ask ".envrc asks"                         "$r/.envrc"
+expect ask "~/.gitconfig asks"                   "$home/.gitconfig"
+expect ask "~/.config/git/config asks"           "$home/.config/git/config"
+expect ask "~/.git-credentials asks"             "$home/.git-credentials"
+expect ask "the gh token file asks"              "$home/.config/gh/hosts.yml"
+expect ask "docker config asks"                  "$home/.docker/config.json"
+expect ask "a husky hook asks"                   "$r/.husky/pre-commit"
+expect ask ".pre-commit-config.yaml asks"        "$r/.pre-commit-config.yaml"
+expect ask "a composite action asks"             "$r/.github/actions/setup/action.yml"
+expect ask "a submodule git hook asks"           "$r/.git/modules/lib/hooks/post-checkout"
+expect ask "terraform.tfvars asks"               "$r/infra/terraform.tfvars"
+expect ask "terraform state asks"                "$r/infra/terraform.tfstate"
+expect ask ".vault-token asks"                   "$home/.vault-token"
+expect ask "a path given with ~ asks"            "~/.ssh/authorized_keys"
+jhome="$tmp/jos$(printf '\xc3\xa9')"; mkdir -p "$jhome"
+# Claude Code sends UTF-8 JSON, so write it as bytes here rather than through input().
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s/.aws/credentials"},"cwd":"/"}' "$jhome" | HOME="$jhome" "$hook")
+if printf '%s' "$out" | grep -F '"ask"' > /dev/null; then echo "ok   a non-ASCII home folder still matches ~/ rules"
+else echo "FAIL a non-ASCII home folder: $out"; failures=$((failures + 1)); fi
+expect run "a terraform module file runs"        "$r/infra/main.tf"
+expect run "a workflow-free .github file runs"   "$r/.github/CODEOWNERS"
+
 got=0; out=$(printf 'not json' | "$hook" 2>&1) || got=$?
 if [ "$got" -eq 0 ] && [ -z "$out" ]; then echo "ok   input that is not JSON runs quietly"
 else echo "FAIL input that is not JSON: exit $got, output '$out'"; failures=$((failures + 1)); fi

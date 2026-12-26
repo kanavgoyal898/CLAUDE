@@ -4,14 +4,19 @@
 # against the file's absolute path, with // and .. removed, and against the path its links
 # point to, even for a file that does not exist yet. Case is ignored, because macOS file systems
 # fold it. A rule that starts with ~/ matches below the home folder, and one that starts with
-# @HOOKS@/ below the folder these hooks are in.
+# @HOOKS@/ below the folder these hooks are in; only the start of a rule is expanded, so put
+# each such path on its own line.
 # Set ASK_PROTECTED_POLICY to the path of your own file to replace this one.
 
+(?:^|/)\.envrc$  # is run by direnv and often holds secrets
 (?:^|/)\.env(?:\.(?!(?:example|sample|template|dist)$)[^/]+)?$  # holds secrets
 \.(?:pem|key|p12|pfx|jks|keystore)$  # holds a private key or a certificate store
 (?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)$  # holds a private SSH key
 ^~/\.ssh/  # holds SSH keys and host settings
-(?:^|/)\.(?:npmrc|pypirc|netrc|pgpass)$  # can hold registry tokens or passwords
+(?:^|/)\.(?:npmrc|pypirc|netrc|pgpass|vault-token|git-credentials)$  # can hold tokens or passwords
+~/\.config/gh/hosts\.yml$  # holds the GitHub CLI token
+~/\.docker/config\.json$  # can hold registry credentials
+(?:^|/)terraform\.tfvars(?:\.json)?$|\.auto\.tfvars(?:\.json)?$|\.tfstate(?:\.backup)?$  # can hold infrastructure secrets
 ^~/\.aws/(?:credentials|config)$  # holds cloud credentials
 ^~/\.kube/config$  # holds cluster credentials
 ^~/\.config/gcloud/  # holds cloud credentials
@@ -19,5 +24,12 @@
 (?:^|/)\.claude/settings(?:\.local)?\.json$  # sets Claude Code's permissions and hooks
 @HOOKS@/(?:[^/]+\.(?:pl|policy)|lib/[^/]+\.pm)$  # is one of the hooks that guard Claude Code
 ~/\.claude/hooks/  # is a hook Claude Code runs
+~/\.claude\.json$  # sets Claude Code's MCP servers, which run commands
+(?:^|/)\.mcp\.json$  # sets the project's MCP servers, which run commands
+~/\.gitconfig$  # sets git's hooks path, credential helper and aliases
+~/\.config/git/config$  # sets git's hooks path, credential helper and aliases
+(?:^|/)\.husky/|(?:^|/)\.pre-commit-config\.ya?ml$  # sets the hooks git runs
+(?:^|/)\.git/modules/.*/hooks/  # changes what git runs in a submodule
+(?:^|/)\.github/actions/  # changes an action CI runs, with the repo's secrets
 (?:^|/)\.git/(?:config$|hooks/)  # changes what git runs
 (?:^|/)\.github/workflows/  # changes what CI runs, with the repo's secrets

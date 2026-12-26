@@ -27,6 +27,8 @@ exit 0 unless ref $input eq 'HASH' && $TOOLS{ $input->{tool_name} // '' } && ref
 my $path = $input->{tool_input}{file_path} // $input->{tool_input}{notebook_path};
 exit 0 unless defined $path && !ref $path && length $path;
 my $cwd = defined $input->{cwd} && !ref $input->{cwd} ? $input->{cwd} : '/';
+my $home = length($ENV{HOME} // '') ? $ENV{HOME} : (getpwuid $<)[7];
+$path =~ s{^~(?=/|$)}{$home} if defined $home;        # ~/.ssh/x names the home folder, not ./~
 $path = File::Spec->rel2abs($path, $cwd) unless File::Spec->file_name_is_absolute($path);
 
 my @rules = AskPolicy::load_policy($policy, \%o);
@@ -40,7 +42,6 @@ my @paths = grep { defined && !$seen{$_}++ } ($path, $logical, resolve($logical,
 # A rule that starts with ~/ matches below the home folder, and one that starts with @HOOKS@/
 # below this hook's folder, each as given and with its links resolved. A HOME that is unset
 # falls back to the account's home folder, so the ~/ rules never turn off.
-my $home = length($ENV{HOME} // '') ? $ENV{HOME} : (getpwuid $<)[7];
 my %prefix = ('~' => [ roots($home) ], '@HOOKS@' => [ roots($FindBin::Bin), roots($FindBin::RealBin) ]);
 for my $rule (@rules) {
     my $text = $rule->{text};

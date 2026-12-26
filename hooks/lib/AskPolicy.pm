@@ -14,12 +14,12 @@ use constant WORD_SPACE => "\x1f";             # stands for a space inside one w
 
 # Programs that run another command, and how to find it: the subcommand that runs it, the
 # number of words after that (a profile or a folder), and the options that take a separate
-# value. After a -- the rest is the command. So `aws-vault exec prod -- terraform apply` and
+# value. A -- among the runner's own options ends them; a later -- belongs to the command. So `aws-vault exec prod -- terraform apply` and
 # `... | xargs git branch -D` are checked as terraform apply and git branch -D.
 my %RUNNERS = (
     xargs       => { opts => [qw(-n -P -L -s -I -E -d -a --max-args --max-procs --max-lines --max-chars
                                  --replace --eof --delimiter --arg-file)] },
-    'aws-vault' => { sub => 'exec', words => 1 },
+    'aws-vault' => { sub => 'exec', words => 1, opts => [qw(-d --duration --region -t --mfa-token --prompt --backend)] },
     op          => { sub => 'run', opts => [qw(--env-file)] },
     doppler     => { sub => 'run', opts => [qw(-p -c --project --config)] },
     infisical   => { sub => 'run', opts => [qw(--env --path --projectId)] },
@@ -100,12 +100,17 @@ sub inner_start {
         return unless ($words[$i] // '') eq $runner->{sub};
         $i++;
     }
-    for my $j ($i .. $#words) { return $j + 1 if $words[$j] eq '--' }
     my %with_value = map { $_ => 1 } @{ $runner->{opts} // [] };
+    my $ended = 0;
     my $skip_options = sub {
-        while ($i < @words && $words[$i] =~ /^-/) { $i++; $i++ if $with_value{ $words[$i - 1] } }
+        while (!$ended && $i < @words && $words[$i] =~ /^-/) {
+            $ended = 1 if $words[$i] eq '--';
+            $i++;
+            $i++ if $with_value{ $words[$i - 1] };
+        }
     };
     $skip_options->();
+    return $i if $ended;
     $i += $runner->{words} // 0;
     $skip_options->();
     return $i;

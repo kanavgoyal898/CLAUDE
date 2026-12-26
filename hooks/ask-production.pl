@@ -17,6 +17,11 @@ AskPolicy::run(
     name   => 'ask-production',
     policy => "$FindBin::RealBin/ask-production.policy",
     env    => 'ASK_PRODUCTION_POLICY',
-    # Help for a command changes nothing: terraform apply -help, firebase deploy --help.
-    skip   => sub { grep { $_ eq '--help' || $_ eq '-help' } @{ $_[0]{words} } },
+    # Help for a command changes nothing: terraform apply -help, firebase deploy --help. Only
+    # the words before a -- count: after it they belong to a command run elsewhere, as in
+    # kubectl exec web -- app --help.
+    skip   => sub {
+        for my $word (@{ $_[0]{words} }) { last if $word eq '--'; return 1 if $word eq '--help' || $word eq '-help' }
+        return 0;
+    },
 );

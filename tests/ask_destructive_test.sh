@@ -109,6 +109,8 @@ expect run "git clean --dry-run runs"            'git clean --dry-run -fd'
 expect run "docker compose down runs"            'docker compose down'
 expect run "redis-cli GET runs"                  'redis-cli GET key'
 
+expect ask "xargs git checkout -- asks"           'git diff --name-only | xargs git checkout --'
+
 # Everyday commands that must not ask, or the prompts stop being read.
 expect run "rm of one file runs"                 'rm notes.txt'
 expect run "rm -f of one file runs"              'rm -f notes.txt'

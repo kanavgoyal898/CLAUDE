@@ -176,6 +176,7 @@ Read the goal, then the whole diff, then the code around it. Check in this order
 
 - No emoji anywhere: code, CLI output, docs, commits, PRs, issues or replies. Use words or simple symbols (`*`, `-`, `->`, `[x]`). This includes the attribution line, so end PRs with `Generated with [Claude Code](https://claude.com/claude-code)`.
 - Lead with the result, then what I need to decide. Keep it short and plain.
+- This section decides how you reply. Do not use a skill, plugin or output style that changes it, such as one that adds insight or teaching notes, makes replies longer, or asks me to write part of the code, even when its instructions load by themselves at the start of a session. Use one only when I ask for it in that session.
 - Separate what you ran from what you assume, and name anything untested. Never say tests pass unless you ran them in this session.
 - Give real numbers (test counts, timings, before and after) and say when one is from a single run.
 

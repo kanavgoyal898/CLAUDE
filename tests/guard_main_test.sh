@@ -240,6 +240,20 @@ expect 2 "uv run git commit on main is blocked"          on-main    'uv run git 
 expect 0 "xargs git commit on a feature branch runs"     on-feature 'echo x | xargs git commit -m x'
 expect 0 "xargs grep on main runs"                       on-main    'git ls-files | xargs grep -n commit'
 
+# Review findings on the runner change.
+expect 2 "a cd in eval under a runner does not leave"    on-main    "uv run eval \"cd $tmp/on-feature\"; git commit -m x"
+expect 2 "xargs push with names from stdin is blocked"   on-feature 'echo main | xargs git push origin'
+expect 2 "xargs -I push is blocked"                      on-feature 'echo main | xargs -I{} git push origin {}'
+expect 2 "a wrapper after a runner is unwrapped"         on-main    'xargs env git commit -m x </dev/null'
+expect 2 "sudo after aws-vault exec is unwrapped"        on-feature 'aws-vault exec prod -- sudo git push origin main'
+expect 2 "npx -c runs its string as shell text"          on-main    'npx -c "git commit -m x"'
+expect 2 "doppler run --command is read"                 on-feature 'doppler run --command "git push origin main"'
+expect 2 "a heredoc passes through a runner to bash"     on-feature $'aws-vault exec prod -- bash <<\'EOF\'\ngit push origin main\nEOF'
+expect 2 "uv run --directory changes the folder"         on-feature "uv run --directory $tmp/on-main git commit -m x"
+expect 2 "an echo under a runner piped to sh is read"    on-main    "op run -- echo 'git commit -m x' | sh"
+expect 2 "xargs --replace does not hide git"             on-main    'echo x | xargs --replace git commit -m x'
+expect 0 "uv run --directory only changes its command"   on-feature "uv run --directory $tmp/on-main pytest; git commit -m x"
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

@@ -33,6 +33,8 @@ sub check_git {
     my $sub = $git->{sub};
     return unless defined $sub && ($sub eq 'commit' || $sub eq 'push');
     unknown("git $sub") if $git->{unknown};
+    # xargs adds arguments from its stdin, so the branch a push names is not known.
+    xargs("git $sub") if $sub eq 'push' && $cmd->{xargs};
     my @where = @{ $git->{where} };
     return unless @where;                                # not a repo: git itself will fail
     my $name = $git->{name};
@@ -83,6 +85,13 @@ sub hidden {
     print STDERR "Blocked by guard-main: cannot tell what \"$cmd->{words}[0]\" runs. Its name comes from a\n",
         "value only the shell knows, inside eval, sh -c or \$( ), and the command names a commit or a push.\n",
         "Run git by name, as its own command.\n";
+    exit 2;
+}
+
+sub xargs {
+    my ($what) = @_;
+    print STDERR "Blocked by guard-main: cannot tell what \"$what\" pushes under xargs, which adds\n",
+        "arguments from its input. Run git push as its own command, with the branch named.\n";
     exit 2;
 }
 

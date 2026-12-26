@@ -195,6 +195,7 @@ fresh i1;  printf '{"body": "token %s"}\n' "$github" > "$repo/body.json"; printf
            expect 2 "a body a script pipes into bash -c is blocked"    "./make-body.sh | bash -c \"gh pr create --title x --body-file -\""
            expect 2 "a body a script pipes into doppler run is blocked" "./make-body.sh | doppler run -- gh pr create --title x --body-file -"
            expect 2 "a token in a body piped through op run is blocked" "cat body.md | op run -- gh pr create --title x --body-file -"
+           expect 2 "a token in a file sent to op run is blocked"    "op run -- gh pr create --title x --body-file - < body.md"
            expect 2 "a token in a commit message redirect is blocked"  "git commit --allow-empty -F - < body.md"
            expect 2 "a token in a gist redirect is blocked"            "gh gist create - < body.md"
            expect 0 "a clean gist redirect runs"                       "gh gist create - < clean.md"

@@ -254,6 +254,12 @@ expect 2 "an echo under a runner piped to sh is read"    on-main    "op run -- e
 expect 2 "xargs --replace does not hide git"             on-main    'echo x | xargs --replace git commit -m x'
 expect 0 "uv run --directory only changes its command"   on-feature "uv run --directory $tmp/on-main pytest; git commit -m x"
 
+expect 2 "a runner option it does not know before -- is passed" on-main 'op run --account me -- git commit -m x'
+expect 2 "xargs giving git its subcommand is blocked"    on-main    'echo "commit -m x" | xargs git'
+expect 2 "an xargs placeholder program that commits is blocked" on-main 'echo git | xargs -I{} {} commit -m x'
+expect 2 "a variable program under a runner that commits is blocked" on-main 'uv run "$GIT" commit -m x'
+expect 0 "a runner with -- for its command's own options runs" on-main 'uv run pytest -- -k commit'
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

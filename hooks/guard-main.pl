@@ -31,6 +31,7 @@ sub check_git {
     my ($cmd) = @_;
     my $git = BashCommand::git_parts($cmd);
     my $sub = $git->{sub};
+    xargs('git') if !defined $sub && $cmd->{xargs};         # xargs gives git its subcommand
     return unless defined $sub && ($sub eq 'commit' || $sub eq 'push');
     unknown("git $sub") if $git->{unknown};
     # xargs adds arguments from its stdin, so the branch a push names is not known.
@@ -90,8 +91,8 @@ sub hidden {
 
 sub xargs {
     my ($what) = @_;
-    print STDERR "Blocked by guard-main: cannot tell what \"$what\" pushes under xargs, which adds\n",
-        "arguments from its input. Run git push as its own command, with the branch named.\n";
+    print STDERR "Blocked by guard-main: cannot tell what \"$what\" does under xargs, which adds\n",
+        "arguments from its input. Run git as its own command, with the subcommand and branch named.\n";
     exit 2;
 }
 

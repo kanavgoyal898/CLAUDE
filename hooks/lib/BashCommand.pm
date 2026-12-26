@@ -190,15 +190,24 @@ sub commands {
                 my @nested = nested($runner->{string}, $dir, {}, $level);
                 @$_{qw(piped from)} = ($in_piped, $in_from) for grep { !$_->{piped} } @nested;
                 push @out, @nested;
-            } elsif ($runner->{start} < @w) {
-                my @i = grep { $k[$_] ne 'r' } $runner->{start} .. $#w;     # redirects go to the runner
-                my @ie = @e[@i];
-                if (defined $runner->{placeholder}) {
-                    my $p = $runner->{placeholder};
-                    $ie[$_] ||= index($w[ $i[$_] ], $p) >= 0 for 0 .. $#i;
+            } else {
+                # Each place the command may start: where the runner's options end, and also past
+                # a later --, in case an option the table does not know took a value.
+                for my $start (@{ $runner->{starts} }) {
+                    next if $start >= @w;
+                    # A redirect gives the runner its stdin, which xargs reads and others pass on.
+                    my @i = grep { !$xargs || $k[$_] ne 'r' } $start .. $#w;
+                    my @ie = @e[@i];
+                    if (defined $runner->{placeholder}) {
+                        my $p = $runner->{placeholder};
+                        $ie[$_] ||= index($w[ $i[$_] ], $p) >= 0 for 0 .. $#i;
+                    }
+                    my $got = $simple->([ @w[@i] ], \@ie, [ @k[@i] ], $in_heredoc, $in_piped, $in_from, 1);
+                    $inner //= $got;
                 }
-                $inner = $simple->([ @w[@i] ], \@ie, [ @k[@i] ], $in_heredoc, $in_piped, $in_from, 1);
             }
+            # Marked nested, so a program only the shell knows, such as {} or "$GIT", is caught.
+            $_->{nested} = 1 for @out[$first .. $#out];
             if ($xargs) { $_->{xargs} = 1 for @out[$first .. $#out] }
             $dir = $outer_dir;
             return $done->($inner // $this);
@@ -278,8 +287,8 @@ sub commands {
     return @out;
 }
 
-# How a runner runs its command, or undef for any other command: { start => the index of the
-# command's first word, dir => the folder it changes to first, string => a command string it runs
+# How a runner runs its command, or undef for any other command: { starts => the indexes where
+# the command's first word may be, dir => the folder it changes to first, string => a command string it runs
 # as shell text, placeholder => the text xargs -I replaces }.
 sub runner_parts {
     my (@words) = @_;
@@ -312,7 +321,12 @@ sub runner_parts {
     $skip_options->();
     $i += $runner->{words} // 0 unless $ended;
     $skip_options->() unless $ended;
-    return { %parts, start => $i };
+    my @starts = ($i);
+    if (!$ended) {
+        my ($dashes) = grep { $words[$_] eq '--' } $i .. $#words;
+        push @starts, $dashes + 1 if defined $dashes;
+    }
+    return { %parts, starts => \@starts };
 }
 
 # The commands in text a shell runs, each marked nested. Past MAX_OPEN_SUBSHELLS levels, none.

@@ -19,6 +19,7 @@ case "$FAKE_MODE" in
   rewrite) printf 'State: still blocked, run %s\n' "$n" >> HANDOFF.md ;;
   wait)   printf 'release v1 needs the user\n' > "$(git rev-parse --absolute-git-dir)/autopilot-waiting" ;;
   fail)   exit 3 ;;
+  hang)   sleep 300 & printf '%s\n' "$!" > "$FAKE_CHILD"; wait ;;
   stop)   printf '%s\n' "$n" >> work.txt; git add work.txt; git -c user.name=t -c user.email=t@example.invalid commit -q -m "feat: step $n"
           touch "$(git rev-parse --absolute-git-dir)/autopilot-stop" ;;
 esac
@@ -40,13 +41,17 @@ expect() {
   [ "$setup" = tracked ] && git -C "$dir" add HANDOFF.md && git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q -m handoff
   [ "$setup" = stop-file ] && touch "$dir/.git/autopilot-stop"
   [ "$setup" = waiting ] && printf 'pick a name\n' > "$dir/.git/autopilot-waiting"
-  local mode_env=() runs_env=AUTOPILOT_MAX_RUNS=3
+  local mode_env=() runs_env=AUTOPILOT_MAX_RUNS=3 limit_env=AUTOPILOT_SESSION_SECONDS=60
   [ "$setup" = bypass ] && mode_env=(AUTOPILOT_PERMISSION_MODE=bypassPermissions)
   [ "$setup" = bad-runs ] && runs_env=AUTOPILOT_MAX_RUNS=abc
+  [ "$setup" = short-limit ] && limit_env=AUTOPILOT_SESSION_SECONDS=1
+  [ "$setup" = bad-limit ] && limit_env=AUTOPILOT_SESSION_SECONDS=0
+  [ "$setup" = limits ] && mode_env=(AUTOPILOT_MAX_TURNS=40 AUTOPILOT_MAX_BUDGET_USD=2.50)
+  [ "$setup" = bad-budget ] && mode_env=(AUTOPILOT_MAX_BUDGET_USD='5;rm')
   : > "$root/calls$n"
   # The caller's own autopilot settings must not leak in, or a real claude could start.
-  out=$(env -u AUTOPILOT_PERMISSION_MODE CLAUDE_BIN="$root/bin/claude" PATH="$root/bin:$PATH" FAKE_MODE=$mode \
-        FAKE_CALLS="$root/calls$n" "$runs_env" ${mode_env[@]+"${mode_env[@]}"} "$script" "$dir" 2>&1) || got=$?
+  out=$(env -u AUTOPILOT_PERMISSION_MODE -u AUTOPILOT_MAX_TURNS -u AUTOPILOT_MAX_BUDGET_USD CLAUDE_BIN="$root/bin/claude" PATH="$root/bin:$PATH" FAKE_MODE=$mode \
+        FAKE_CALLS="$root/calls$n" FAKE_CHILD="$root/child$n" "$runs_env" "$limit_env" ${mode_env[@]+"${mode_env[@]}"} "$script" "$dir" 2>&1) || got=$?
   last_dir=$dir
   calls=$(wc -l < "$root/calls$n" | tr -d ' ')
   if [ "$got" -ne "$want" ]; then
@@ -81,6 +86,14 @@ expect 0 1 "logs are private to the user"                 finish "backlog done"
 perm=$(find "$last_dir/.git/autopilot" -name 'run-1.log' -perm 600 | wc -l | tr -d ' ')
 if [ "$perm" -eq 1 ]; then echo "ok   the log file is mode 600"
 else echo "FAIL the log file is not mode 600"; ls -lR "$last_dir/.git/autopilot" | sed 's/^/  /'; failures=$((failures + 1)); fi
+expect 2 2 "a session past its time limit is stopped"      hang   "session 1 ran past 1 seconds" short-limit
+child=$(cat "$root/child$n" 2>/dev/null)
+if [ -n "$child" ] && ! kill -0 "$child" 2>/dev/null; then echo "ok   the stopped session's child process is gone"
+else echo "FAIL the stopped session's child process $child is still running"; kill "$child" 2>/dev/null; failures=$((failures + 1)); fi
+expect 1 0 "it refuses a time limit that is not a number"  commit "AUTOPILOT_SESSION_SECONDS" bad-limit
+expect 0 1 "it passes no turn or spend limit by default"   finish "-p Run the autopilot skill: continue the work in HANDOFF.md. --permission-mode auto|"
+expect 0 1 "it passes the turn and spend limits when set"  finish "--max-turns 40 --max-budget-usd 2.50" limits
+expect 1 0 "it refuses a spend limit that is not an amount" commit "AUTOPILOT_MAX_BUDGET_USD" bad-budget
 expect 2 0 "a stop file stops it before a run"            commit "stop file" stop-file
 expect 2 1 "a stop file made during a run stops the next" stop   "stop file"
 

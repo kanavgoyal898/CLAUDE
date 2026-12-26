@@ -10,12 +10,20 @@
 #
 # Settings, from the environment:
 #   AUTOPILOT_MAX_RUNS          sessions to start at most (default 20)
+#   AUTOPILOT_SESSION_SECONDS   seconds one session may run before it is stopped (default 7200)
+#   AUTOPILOT_MAX_TURNS         passed to claude as --max-turns when set
+#   AUTOPILOT_MAX_BUDGET_USD    passed to claude as --max-budget-usd when set: a spend cap per
+#                               session, from Claude Code's own estimate
 #   AUTOPILOT_PERMISSION_MODE   the --permission-mode for each session: auto (default), default
 #                               or acceptEdits. Bypass modes are refused.
 #   CLAUDE_BIN                  the claude command (default claude)
 set -euo pipefail
 
 MAX_RUNS=${AUTOPILOT_MAX_RUNS:-20}
+SESSION_SECONDS=${AUTOPILOT_SESSION_SECONDS:-7200}
+MAX_TURNS=${AUTOPILOT_MAX_TURNS:-}
+MAX_BUDGET=${AUTOPILOT_MAX_BUDGET_USD:-}
+GRACE_SECONDS=10                                        # after TERM, before KILL
 MAX_IDLE_RUNS=2
 MODE=${AUTOPILOT_PERMISSION_MODE:-auto}
 CLAUDE_BIN=${CLAUDE_BIN:-claude}
@@ -30,6 +38,22 @@ if ! [[ $MAX_RUNS =~ ^[1-9][0-9]*$ ]]; then
   echo "autopilot: AUTOPILOT_MAX_RUNS must be a whole number of sessions, not '$MAX_RUNS'." >&2
   exit 1
 fi
+
+if ! [[ $SESSION_SECONDS =~ ^[1-9][0-9]*$ ]]; then
+  echo "autopilot: AUTOPILOT_SESSION_SECONDS must be a whole number of seconds, not '$SESSION_SECONDS'." >&2
+  exit 1
+fi
+if [ -n "$MAX_TURNS" ] && ! [[ $MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
+  echo "autopilot: AUTOPILOT_MAX_TURNS must be a whole number of turns, not '$MAX_TURNS'." >&2
+  exit 1
+fi
+if [ -n "$MAX_BUDGET" ] && ! [[ $MAX_BUDGET =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  echo "autopilot: AUTOPILOT_MAX_BUDGET_USD must be an amount in dollars, such as 5 or 2.50, not '$MAX_BUDGET'." >&2
+  exit 1
+fi
+limits=()
+[ -n "$MAX_TURNS" ] && limits+=(--max-turns "$MAX_TURNS")
+[ -n "$MAX_BUDGET" ] && limits+=(--max-budget-usd "$MAX_BUDGET")
 
 repo=${1:-.}
 if ! root=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null); then
@@ -61,6 +85,33 @@ has_handoff() {
   fi
 }
 
+# Run a command in its own process group, and stop the whole group after SESSION_SECONDS: TERM,
+# then KILL after GRACE_SECONDS. The same pattern as gate-quality.pl's run, not timeout(1), which
+# macOS lacks. Jobs the session left behind are stopped too. Exit 124 means the limit was hit;
+# a Ctrl-C or TERM to this script stops the group as well.
+run_limited() {
+  perl -MPOSIX=setsid,:sys_wait_h -e '
+    my ($limit, $grace) = splice @ARGV, 0, 2;
+    my $pid = fork;
+    die "autopilot: cannot start the session: $!\n" unless defined $pid;
+    if (!$pid) { setsid(); exec @ARGV or exit 127 }
+    my $stop = sub {
+        kill "TERM", -$pid;
+        for (1 .. 10 * $grace) { last if waitpid($pid, WNOHANG) == $pid; select(undef, undef, undef, 0.1) }
+        kill "KILL", -$pid;
+        waitpid($pid, 0);
+    };
+    local @SIG{qw(TERM INT HUP)} = (sub { $stop->(); exit 130 }) x 3;
+    local $SIG{ALRM} = sub { $stop->(); exit 124 };
+    alarm $limit;
+    waitpid($pid, 0);
+    my $status = $?;
+    alarm 0;
+    kill "KILL", -$pid;
+    exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
+  ' "$SESSION_SECONDS" "$GRACE_SECONDS" "$@"
+}
+
 # Stop when a session said only the user's decisions are left.
 check_waiting() {
   [ -e "$waiting" ] || return 0
@@ -87,8 +138,13 @@ for ((run = 1; run <= MAX_RUNS; run++)); do
   log="$logs/run-$run.log"
   echo "autopilot: session $run of $MAX_RUNS, log in $log"
   rc=0
-  (cd "$root" && CLAUDE_AUTOPILOT=1 "$CLAUDE_BIN" -p "$PROMPT" --permission-mode "$MODE" > "$log" 2>&1) || rc=$?
-  [ "$rc" -eq 0 ] || echo "autopilot: session $run exited with $rc; see $log"
+  (cd "$root" && CLAUDE_AUTOPILOT=1 run_limited "$CLAUDE_BIN" -p "$PROMPT" --permission-mode "$MODE" \
+    ${limits[@]+"${limits[@]}"} < /dev/null > "$log" 2>&1) || rc=$?
+  if [ "$rc" -eq 124 ]; then
+    echo "autopilot: session $run ran past $SESSION_SECONDS seconds and was stopped; see $log"
+  elif [ "$rc" -ne 0 ]; then
+    echo "autopilot: session $run exited with $rc; see $log"
+  fi
   check_waiting
   if [ "$(state)" = "$before" ]; then
     idle=$((idle + 1))

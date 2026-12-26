@@ -17,7 +17,11 @@ if ($? || ref $plugins ne 'ARRAY') {
     print STDERR "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n";
     exit 3;
 }
-my %own = map { %{ own_plugins($_) } } values %{ known_catalogs() };
+my %own;
+for my $catalog (values %{ known_catalogs() }) {
+    my $plugins_here = eval { own_plugins($catalog) };
+    if ($plugins_here) { %own = (%own, %$plugins_here) } else { print STDERR "Skipped $catalog->{name}: $@" }
+}
 binmode STDOUT, ':utf8';
 
 my $found = 0;

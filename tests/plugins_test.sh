@@ -15,22 +15,49 @@ ok()    { echo "ok   $1"; }
 fail()  { echo "FAIL $1"; failures=$((failures + 1)); }
 check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
 state="$HOME/.claude/claude-plugins-state.json"
+HAVE='[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]'
+# reset [list]: forget earlier runs and start from these plugins.
+reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
+is()    { [ "$(ID="$1" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) { print $_->{enabled} ? "on" : "off" if $_->{id} eq $ENV{ID} && $_->{scope} eq "user" }' "$FAKE/list.json")" = "$2" ]; }
 run()   { : > "$CALLS"; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
 
+# Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
+# and turns on dependencies, and disabling a plugin that is off is an error.
+#   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
+#   deps: "<id> <dependency id>" lines.           nolist: `plugin list` fails.
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
-#!/usr/bin/env bash
-echo "$*" >> "$CALLS"
-[ "$*" = "plugin list --json" ] && { echo "a warning" >&2; [ -e "$FAKE/nolist" ] && exit 1; cat "$FAKE/list.json"; exit 0; }
-[ -e "$FAKE/fail" ] && grep -qxF -- "$*" "$FAKE/fail" && { echo "it broke" >&2; exit 1; }
-[ "$2 $3" = "marketplace add" ] && cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
-exit 0
+#!/usr/bin/env perl
+use strict; use JSON::PP;
+my $cmd = "@ARGV";
+sub lines_of { my $f = "$ENV{FAKE}/$_[0]"; -e $f or return; open my $h, '<', $f; map { chomp; $_ } <$h> }
+sub load { local $/; open my $h, '<', "$ENV{FAKE}/list.json"; decode_json(<$h>) }
+sub store { open my $h, '>', "$ENV{FAKE}/list.json"; print $h encode_json($_[0]) }
+sub refuse { print STDERR "$_[0]\n"; exit 1 }
+open my $calls, '>>', $ENV{CALLS}; print $calls "$cmd\n"; close $calls;
+if ($cmd eq 'plugin list --json') { print STDERR "a warning\n"; exit 1 if -e "$ENV{FAKE}/nolist"; print encode_json(load()); exit 0 }
+refuse('it broke') if grep { $_ eq $cmd } lines_of('fail');
+if ($ARGV[1] eq 'marketplace') { system 'cp', "$ENV{FAKE}/known-after.json", "$ENV{HOME}/.claude/plugins/known_marketplaces.json" if $ARGV[2] eq 'add'; exit 0 }
+my ($do, $id) = @ARGV[1, -1];
+my $list = load();
+my ($it) = grep { $_->{id} eq $id && $_->{scope} eq 'user' } @$list;
+if ($do eq 'install') {
+    for my $one ($id, map { (split)[1] } grep { (split)[0] eq $id } lines_of('deps')) {
+        my ($have) = grep { $_->{id} eq $one && $_->{scope} eq 'user' } @$list;
+        push @$list, $have = { id => $one, scope => 'user' } unless $have;
+        $have->{enabled} = JSON::PP::true;
+    }
+} elsif (!$it) { refuse("$id is not installed")
+} elsif ($do eq 'disable') { refuse("$id is already disabled at user scope") unless $it->{enabled}; $it->{enabled} = JSON::PP::false
+} elsif ($do eq 'uninstall') { @$list = grep { $_ != $it } @$list }
+store($list);
+refuse('it crashed') if grep { $_ eq $cmd } lines_of('crash');
 FAKE_CLAUDE
 for c in launchctl osascript; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$CALLS"\n' "$c" > "$tmp/bin/$c"; done
 chmod +x "$tmp/bin/"*
 
 # Two catalogs: one names its authors, one (anthropics/skills) names nobody.
-m="$tmp/market"; mkdir -p "$m/off/.claude-plugin" "$m/sk/.claude-plugin"
+m="$tmp/market"; export SK="$m/sk"; mkdir -p "$m/off/.claude-plugin" "$m/sk/.claude-plugin"
 cat > "$m/off/.claude-plugin/marketplace.json" <<'J'
 {"name":"claude-plugins-official","plugins":[
  {"name":"have","source":"./have","author":{"name":"Anthropic"}},
@@ -55,8 +82,7 @@ all=(claude-plugins-official anthropics/claude-plugins-official "$m/off" anthrop
 mkdir -p "$m/none/.claude-plugin"; echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"
 known "${all[@]}" > "$FAKE/known-after.json"
 cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
-echo '[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]' > "$FAKE/list.json"
-
+reset
 run
 check "a dry run exits 0"                       '[ "$got" -eq 0 ]'
 check "a dry run changes nothing"               '[ "$(cat "$CALLS")" = "plugin list --json" ] && [ ! -e "$state" ]'
@@ -71,54 +97,64 @@ check "a plugin hosted elsewhere is left out"   '! printf "%s" "$out" | grep -q 
 check "a name that looks like an option is left out" '! printf "%s" "$out" | grep -q -- "--scope@"'
 check "a source outside the catalog is left out" '! printf "%s" "$out" | grep -q "outside@"'
 
+N=new@claude-plugins-official; H=have@claude-plugins-official
 run --apply
 check "--apply exits 0"                         '[ "$got" -eq 0 ]'
-check "catalogs are refreshed"                  'called "plugin marketplace update"'
-check "the new plugin is installed"             'called "plugin install --scope user new@claude-plugins-official"'
-check "and switched off"                        'called "plugin disable --scope user new@claude-plugins-official"'
-check "an installed plugin is updated"          'called "plugin update --scope user have@claude-plugins-official"'
-check "an installed plugin keeps its on or off state" '! grep -q "able have@" "$CALLS"'
+check "Anthropic's catalogs are refreshed by name" 'called "plugin marketplace update claude-plugins-official" && ! called "plugin marketplace update"'
+check "the new plugin is installed and off"     'is $N off'
+check "an installed plugin is updated and stays on" 'called "plugin update --scope user $H" && is $H on'
 check "another source's plugin is not touched"  '! grep -q "mine@" "$CALLS"'
 check "no notification without --notify"        '! grep -q osascript "$CALLS"'
-rm -f "$state"; run --apply --notify
-check "--notify names what is new"              'grep -q "^osascript .*new@claude-plugins-official" "$CALLS"'
+run --apply
+check "a second run installs nothing"           '[ "$got" -eq 0 ] && ! grep -q "plugin install" "$CALLS"'
+reset; run --apply --notify
+check "--notify names what is new"              'grep -q "^osascript .*switched off: .*$N" "$CALLS"'
 
-echo "plugin install --scope user new@claude-plugins-official" > "$FAKE/fail"
-rm -f "$state"; run --apply --notify
+reset; echo "plugin install --scope user $N" > "$FAKE/fail"; run --apply --notify
 check "a failed install exits 1"                '[ "$got" -eq 1 ]'
-check "and says which and why"                  'printf "%s" "$out" | grep -q "FAILED.*new@claude-plugins-official.*it broke"'
-check "the rest still runs"                     'called "plugin install --scope user docs@anthropic-agent-skills"'
-check "a plugin that did not install is not disabled" '! called "plugin disable --scope user new@claude-plugins-official"'
-echo "plugin disable --scope user new@claude-plugins-official" > "$FAKE/fail"
-rm -f "$state"; run --apply --notify
-check "a plugin that cannot be switched off is removed" '[ "$got" -eq 1 ] && called "plugin uninstall --scope user new@claude-plugins-official"'
-check "and is not announced as new"             '! grep "^osascript" "$CALLS" | grep -q "switched off: [^.]*new@"'
-echo "plugin uninstall --scope user new@claude-plugins-official" >> "$FAKE/fail"
-rm -f "$state"; run --apply --notify
-check "one that cannot be removed is announced as on" 'grep "^osascript" "$CALLS" | grep -q "STILL ON: new@claude-plugins-official"'
-rm "$FAKE/fail"; cp "$FAKE/list.json" "$FAKE/list.bak"
-echo '[{"id":"new@claude-plugins-official","scope":"user","enabled":true}]' > "$FAKE/list.json"
-run --apply
-check "the next run switches it off"            'called "plugin disable --scope user new@claude-plugins-official"'
-run --apply
-check "and then leaves its state to you"        '! called "plugin disable --scope user new@claude-plugins-official"'
+check "and says which and why"                  'printf "%s" "$out" | grep -q "FAILED.*$N.*it broke"'
+check "the rest still runs"                     'is docs@anthropic-agent-skills off'
+rm "$FAKE/fail"; run --apply
+check "and it is tried again next time"         'is $N off'
+
+reset; echo "plugin install --scope user $N" > "$FAKE/crash"; run --apply
+check "an install that fails after turning it on is still switched off" 'is $N off'
+reset; echo "$N helper@other" > "$FAKE/deps"; run --apply --notify
+check "a dependency is switched off too"        'is helper@other off && grep "^osascript" "$CALLS" | grep -q helper@other'
+reset '[{"id":"helper@other","scope":"user","enabled":true}]'; echo "$N helper@other" > "$FAKE/deps"; run --apply
+check "a dependency you had on stays on"        'is helper@other on && is $N off'
+reset "[]"; echo "$N helper@other" > "$FAKE/deps"; run --apply
+check "a dependency is off on an empty setup too" 'is helper@other off'
+reset '[{"id":"helper@other","scope":"user","enabled":false}]'; echo "$N helper@other" > "$FAKE/deps"
+echo "plugin disable --scope user helper@other" > "$FAKE/fail"; run --apply
+check "a plugin you had is never removed"       'is helper@other on && printf "%s" "$out" | grep -q "helper@other is STILL ON"'
+
+reset; echo "plugin disable --scope user $N" > "$FAKE/fail"; run --apply --notify
+check "a plugin that cannot be switched off is removed" '[ "$got" -eq 1 ] && is $N ""'
+check "and is not announced as new"             '! grep "^osascript" "$CALLS" | grep -q "$N"'
+reset; printf '%s\n' "plugin disable --scope user $N" "plugin uninstall --scope user $N" > "$FAKE/fail"; run --apply --notify
+check "one that cannot be removed is announced as on" 'grep "^osascript" "$CALLS" | grep -q "STILL ON: $N"'
+rm "$FAKE/fail"; run --apply --notify
+check "the next run switches it off and announces it" 'is $N off && grep "^osascript" "$CALLS" | grep -q "switched off: .*$N"'
+reset; echo "{\"$N\":\"installing\"}" > "$state"; echo "[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":false}]" > "$FAKE/list.json"; run --apply
+check "one you switched off yourself is kept"   '[ "$got" -eq 0 ] && is $N off'
+echo "[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]" > "$FAKE/list.json"; run --apply
+check "one you switch on stays on"              'is $N on'
 echo '[]' > "$FAKE/list.json"; run --apply
-check "a plugin you uninstalled stays away"     '! called "plugin install --scope user new@claude-plugins-official"'
-echo '[{"id":"new@claude-plugins-official","scope":"project","enabled":true}]' > "$FAKE/list.json"
-rm -f "$state"; run --apply
-check "a project's own install does not count"  'called "plugin install --scope user new@claude-plugins-official"'
-mv "$FAKE/list.bak" "$FAKE/list.json"; rm -f "$state"
-touch "$FAKE/nolist"; run --apply --notify; rm "$FAKE/nolist"
+check "one you uninstall stays away"            'is $N ""'
+reset "[{\"id\":\"$N\",\"scope\":\"project\",\"enabled\":true}]"; run --apply
+check "a project's own install does not count"  'is $N off'
+reset; touch "$FAKE/nolist"; run --apply --notify
 check "a run that dies still notifies"          '[ "$got" -eq 1 ] && grep -q "^osascript" "$CALLS"'
-echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify
-check "a broken catalog does not stop the others" '[ "$got" -eq 1 ] && called "plugin install --scope user new@claude-plugins-official" && grep -q "^osascript" "$CALLS"'
-echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"; rm -f "$state"
+reset; echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify
+check "a broken catalog does not stop the others" '[ "$got" -eq 1 ] && is $N off && grep -q "^osascript" "$CALLS"'
+echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"; reset
 
 rm "$HOME/.claude/plugins/known_marketplaces.json"
 run
 check "a dry run lists missing catalogs"        'printf "%s" "$out" | grep -q "add      anthropics/skills"'
 run --apply
-check "--apply adds missing catalogs"           'called "plugin marketplace add anthropics/claude-for-legal" && called "plugin install --scope user new@claude-plugins-official"'
+check "--apply adds missing catalogs"           'called "plugin marketplace add anthropics/claude-for-legal" && is $N off'
 known claude-plugins-official evil/fork "$m/off" > "$HOME/.claude/plugins/known_marketplaces.json"
 run
 check "a catalog name from another repo is not trusted" '! printf "%s" "$out" | grep -q "install "'
@@ -164,6 +200,10 @@ find_skill nda
 check "find shows the skill, its state and file" 'printf "%s" "$out" | grep -q "law:nda.*off" && printf "%s" "$out" | grep -q "$p/law/skills/nda/SKILL.md"'
 check "find joins a folded description"         'printf "%s" "$out" | grep -q "Review an NDA against the playbook"'
 check "find leaves out other publishers and partners"        '! printf "%s" "$out" | grep -q "$p/evil"'
+perl -0777 -i -pe 's{"\Q$ENV{SK}\E"}{"/gone"}' "$HOME/.claude/plugins/known_marketplaces.json"
+find_skill nda
+check "a broken catalog does not stop the search" 'printf "%s" "$out" | grep -q "law:nda"'
+cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
 find_skill PDF forms
 check "find ignores case and needs every word"  '[ "$(printf "%s\n" "$out" | grep -c SKILL.md)" = 1 ]'
 find_skill art

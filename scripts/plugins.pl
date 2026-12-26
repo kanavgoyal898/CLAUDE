@@ -47,28 +47,34 @@ sub sync {
     my @missing = grep { !$known->{$_} } catalog_repos();
     if ($opt{apply}) {
         claude(qw(plugin marketplace add), $_) for @missing;
-        claude(qw(plugin marketplace update));
+        $known = known_catalogs();
+        claude(qw(plugin marketplace update), $_->{name}) for values %$known;
         $known = known_catalogs();
     } else {
         print "add      $_\n" for @missing;
     }
 
     my $state = -e $state_file ? read_json($state_file) : {};
-    my %installed = map { $_->{id} => 1 } grep { ($_->{scope} // '') eq 'user' } @{ installed() };
+    my $have = installed();
     my $updated = 0;
     for my $repo (grep { $known->{$_} } catalog_repos()) {
         my $own = eval { own_plugins($known->{$repo}) };
         if (!$own) { failed($repo, $@); next }
         for my $id (sort keys %$own) {
             my $was = $state->{$id} // '';
-            if (!$installed{$id}) {
+            if (!exists $have->{$id}) {
                 next if $was eq 'done';                # you uninstalled it
                 print "install  $id (switched off)\n";
-                if ($opt{apply}) { add_plugin($id, $state) } else { push @new, $id }
+                if ($opt{apply}) { $have = add_plugin($id, $state) } else { push @new, $id }
             } elsif ($opt{apply}) {
-                # Still "installing": an earlier run stopped before it was switched off.
-                if ($was eq 'installing') { switch_off($id, $state) } else { save($state, $id, 'done') }
-                $updated++ if claude(qw(plugin update), @USER, $id);
+                # Still "installing": an earlier run stopped before the plugin was off.
+                if ($was eq 'installing') {
+                    my %others = %$have;
+                    delete $others{$id};
+                    $have = settle($id, $state, \%others, $have);
+                }
+                save($state, $id, 'done') if !$was;
+                $updated++ if exists $have->{$id} && claude(qw(plugin update), @USER, $id);
             }
         }
     }
@@ -81,23 +87,38 @@ sub sync {
     }
 }
 
-# The state says "installing" until the plugin is off, so a run that stops in between is
-# finished by the next one.
+# Installs a plugin and leaves it off. The state says "installing" until that is done, so the
+# next run finishes one that stopped in between. Returns what is installed afterwards.
 sub add_plugin {
     my ($id, $state) = @_;
+    my $before = installed();
     save($state, $id, 'installing');
-    if (!claude(qw(plugin install), @USER, $id)) { save($state, $id, undef); return }
-    push @new, $id if switch_off($id, $state);
+    claude(qw(plugin install), @USER, $id);
+    # Look at what is there, whatever install said: it can fail after turning the plugin on, and
+    # it also turns on the plugins this one depends on.
+    my $after = installed();
+    if (!exists $after->{$id}) { save($state, $id, undef); return $after }
+    return settle($id, $state, $before, $after);
 }
 
-# Switches a new plugin off, or removes it when that fails, so it never runs unseen.
-sub switch_off {
-    my ($id, $state) = @_;
-    if (claude(qw(plugin disable), @USER, $id)) { save($state, $id, 'done'); return 1 }
-    if (claude(qw(plugin uninstall), @USER, $id)) { save($state, $id, undef); return 0 }
-    push @still_on, $id;
-    print STDERR "$id is STILL ON. Turn it off with: claude plugin disable $id\n";
-    return 0;
+# Switches off $id and everything else that came on since $before. Returns what is installed.
+sub settle {
+    my ($id, $state, $before, $after) = @_;
+    my @woke = grep { $after->{$_} && !$before->{$_} } sort keys %$after;
+    capture(1, 'claude', qw(plugin disable), @USER, $_) for @woke;
+    my $now = @woke ? installed() : $after;
+    # One that will not switch off is removed, so it never runs unseen, unless you had it before.
+    my @stuck = grep { $now->{$_} } @woke;
+    capture(1, 'claude', qw(plugin uninstall), @USER, $_) for grep { !exists $before->{$_} } @stuck;
+    $now = installed() if @stuck;
+    for my $one (@stuck) {
+        push @still_on, $one if $now->{$one};
+        failed($one, $now->{$one} ? "$one is STILL ON. Turn it off with: claude plugin disable $one"
+                                  : 'it could not be switched off, so it was removed again');
+    }
+    push @new, grep { exists $now->{$_} && !$now->{$_} && !exists $before->{$_} } $id, grep { $_ ne $id } @woke;
+    save($state, $id, !exists $now->{$id} ? undef : $now->{$id} ? 'installing' : 'done');
+    return $now;
 }
 
 sub save {
@@ -116,12 +137,13 @@ sub write_file {
     rename "$file.new", $file or die "Cannot write $file: $!\n";
 }
 
+# { id => is it on } for the plugins installed for you, not for one project.
 sub installed {
     my ($ok, $text) = capture(0, 'claude', qw(plugin list --json));
     die "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n" unless $ok;
     my $list = eval { decode_json($text) };
     die "`claude plugin list --json` did not print a JSON list.\n" unless ref $list eq 'ARRAY';
-    return $list;
+    return { map { $_->{id} => ($_->{enabled} ? 1 : 0) } grep { ($_->{scope} // '') eq 'user' } @$list };
 }
 
 sub claude {

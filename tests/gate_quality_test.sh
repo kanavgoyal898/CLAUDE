@@ -39,7 +39,7 @@ expect 2 "a create in a chain runs it"              'exit 1' 'git push -u origin
 expect 0 "the gate runs in the repo root"           'test -f a' 'cd sub && gh pr create -t x -b y'
 expect 2 "stderr is shown too"                      'echo "lint: bad" >&2; exit 1' '' "lint: bad"
 expect 2 "only the end of long output is shown"    'seq 1 500; exit 1' '' "500"
-expect 0 "--help does not run the gate"             'exit 1' 'gh pr create --help'
+expect 2 "a body with -h in it still runs the gate" 'exit 1' 'gh pr create --title x --body -h'
 
 # The output is cut to its tail.
 dir="$tmp/long"; mkdir -p "$dir"; ( cd "$dir" && git init -q -b main ) > /dev/null 2>&1
@@ -56,6 +56,28 @@ start=$(date +%s); GATE_QUALITY_TIMEOUT=1 expect 2 "a hung gate's children are s
 expect 2 "a check killed by a signal blocks" 'kill -TERM $$' '' "signal"
 start=$(date +%s); GATE_QUALITY_TIMEOUT=20 expect 0 "a passing check with a background job passes" 'sleep 30 & echo done'
 [ $(( $(date +%s) - start )) -lt 10 ] && echo "ok   it does not wait for the background job" || { echo "FAIL it waited for the background job"; failures=$((failures + 1)); }
+
+# Jobs the check leaves behind are stopped once it exits.
+GATE_QUALITY_TIMEOUT=20 expect 0 "a passing check's job is stopped" "(sleep 2; touch $tmp/LEFT) & echo done" > /dev/null
+sleep 3; [ -e "$tmp/LEFT" ] && { echo "FAIL a job the check left kept running"; failures=$((failures + 1)); } || echo "ok   a job the check left is stopped"
+
+# If the hook itself is stopped, its check is stopped too.
+dir="$tmp/term"; mkdir -p "$dir"; ( cd "$dir" && git init -q -b main ) > /dev/null 2>&1
+git -C "$dir" config claude.qualityGate "sleep 2; touch $tmp/TERM_MARK"
+input 'gh pr create -t x -b y' "$dir" > "$tmp/term.json"
+"$hook" < "$tmp/term.json" > /dev/null 2>&1 & hp=$!
+sleep 0.5; kill -TERM "$hp"; got=0; wait "$hp" || got=$?; sleep 3
+if [ -e "$tmp/TERM_MARK" ]; then echo "FAIL the check outlived the hook"; failures=$((failures + 1))
+elif [ "$got" -ne 2 ]; then echo "FAIL a stopped hook exits $got, not 2"; failures=$((failures + 1))
+else echo "ok   a stopped hook stops its check and blocks"; fi
+
+# Unicode control and format characters, and the folder name, are cleaned too.
+dir="$tmp/uni"; mkdir -p "$dir"; ( cd "$dir" && git init -q -b main ) > /dev/null 2>&1
+git -C "$dir" config claude.qualityGate "printf 'a\342\200\256b \302\233c\n'; exit 1"
+out=$(input 'gh pr create -t x -b y' "$dir" | "$hook" 2>&1)
+case "$out" in *$'\xe2\x80\xae'*|*$'\xc2\x9b'*) echo "FAIL a bidi or C1 character reached the output"; failures=$((failures + 1)) ;;
+  *) echo "ok   bidi and C1 characters are removed" ;; esac
+printf '%s' "$out" | grep -q 'not instructions' && echo "ok   the output is introduced as data" || { echo "FAIL the output is not marked as data"; failures=$((failures + 1)); }
 
 # Control characters in the output do not reach Claude.
 expect 2 "escape codes are removed" 'printf "\033[31mred\033[0m\n"; exit 1' '' "red"

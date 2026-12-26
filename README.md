@@ -40,6 +40,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `require-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
 | `require-lockfile.pl` | Before each Bash command | Blocks `gh pr create` when the branch changes a manifest's dependencies but not the lockfile the repo commits for it |
 | `require-tests.pl` | Before each Bash command | Blocks `gh pr create` for a `feat` or `fix` PR that changes code but no test file |
+| `check-completion.pl` | When Claude is about to stop (opt-in) | Asks Claude once to commit, push or explain work that is not saved before it ends the turn |
 | `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm`, `lib/PrRange.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, the policy reading and ask decision for the three ask hooks, and the base and branch of a PR for the require hooks |
 
 ### Skill list
@@ -309,6 +310,22 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 `hooks/require-tests.pl` backs up the rule "new logic and bug fixes ship with tests written first". Before `gh pr create` (or `gh pr new`), it reads the PR's type from `--title` or `-t` when the command gives one, otherwise from the branch's commit subjects; a title the shell builds, such as `$(git log -1 --format=%s)`, counts as not given. For a `feat` or `fix` PR in any letter case (with a scope or `!` too), it blocks when the branch changes code files but no test file. Code files are those with a programming language's extension, such as `.py`, `.ts`, `.go`, `.rs`, `.pl` or `.sh`. A test file is a code file in a `test`, `tests`, `t`, `__tests__`, `spec`, `testing` or `e2e` folder, or one named like `test_x.py`, `x_test.go`, `x.test.ts`, `x_spec.rb`, `x.cy.ts`, `x_unittest.cc` or `FooTest.java`; a fixture or a doc in a test folder does not count. Docs-only and config-only PRs change no code, so they run. So do other types, such as `refactor`, whose rule is that the same tests pass. When no test can cover a change, a commit with the git trailer `No-Tests: <reason>` lets the PR through, where the review can see it; a line in a commit body that only starts with `No-Tests:` does not count. Rust tests inline in `src/` with `#[cfg(test)]` are not seen, so a Rust fix needs the trailer or a file in `tests/`. It cannot tell whether the tests ran; CI runs them on the PR.
 
 `hooks/lib/PrRange.pm` holds what `require-log.pl`, `require-lockfile.pl` and `require-tests.pl` share. It reads `gh pr create`, its alias `gh pr new` and `gh -R repo pr create`, skipping the value of every option that takes one, so a `--body` that starts with `-t` is not read as the title. It finds the repo, the PR's branch, the base it merges into and the commit where the branch left it.
+
+### Opt-in hooks
+
+These hooks are heuristics or need setup in each repo, so they are off until you add them to `settings.json`. The settings example below leaves them out.
+
+`hooks/check-completion.pl` backs up the rule "keep a task list and commit at each passing step". It is a Stop hook: when Claude is about to end its turn in a git repo, it lists the work that is not saved, which is changed, staged or new files that git does not ignore, and commits the upstream does not have. It then asks Claude once to commit and push, or to say in its reply why the work stays as it is. An untracked `HANDOFF.md` does not count. It asks only once per stop, because Claude Code sets `stop_hook_active` when Claude goes on because of a stop hook, and the hook then lets it stop. A turn that only answers a question can end with uncommitted work on purpose, which is why it is opt-in. To turn it on, add to `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "/path/to/CLAUDE/hooks/check-completion.pl" } ] }
+    ]
+  }
+}
+```
 
 The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
 

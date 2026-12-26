@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Tests for scripts/install.sh and scripts/uninstall.sh. Each case runs them with HOME set to a
 # fresh temp folder, never the real one, and checks the links and settings.json they leave.
+# They run from a copy of the clone, so a bug cannot move or delete files of the real one.
 set -uo pipefail
-repo="$(cd "$(dirname "$0")/.." && pwd -P)"
+src="$(cd "$(dirname "$0")/.." && pwd -P)"
 failures=0
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
+repo="$tmp/clone"; mkdir -p "$repo"
+tar -C "$src" --exclude=./.git -cf - . | tar -C "$repo" -xf -
 n=0
 
 ok()   { echo "ok   $1"; }
@@ -39,7 +42,7 @@ check "the hook paths are absolute"         'json "\$s->{hooks}{PreToolUse}[0]{h
 check "every ask rule is added"             '[ "$(json "scalar @{\$s->{permissions}{ask}}")" = "$rules" ]'
 check "the opt-in hooks are left out"       '! hooks | grep -q "check-completion\|gate-quality"'
 check "~/.claude.json is not touched"       '[ ! -e "$home/.claude.json" ]'
-check "every installed hook exists"         'for h in $(hooks); do [ -x "$repo/hooks/$h" ] || exit 1; done'
+check "every installed hook exists"         'for h in $(hooks); do [ -x "$repo/hooks/$h" ] || return 1; done'
 
 # A second run has nothing to do.
 cp "$home/.claude/settings.json" "$tmp/before.json"
@@ -103,6 +106,71 @@ fresh
 mkdir -p "$home/.claude"; ln -s /elsewhere/CLAUDE.md "$home/.claude/CLAUDE.md"
 run uninstall --apply > /dev/null
 check "a link elsewhere is kept"            '[ "$(readlink "$home/.claude/CLAUDE.md")" = /elsewhere/CLAUDE.md ]'
+
+# A ~/.claude/skills that links into the clone, from a whole-folder install, is replaced; the
+# clone's own skills are never moved.
+fresh
+mkdir -p "$home/.claude"; ln -s "$repo/skills" "$home/.claude/skills"
+run install --apply > /dev/null
+check "a skills link into the clone is replaced" '[ -d "$home/.claude/skills" ] && [ ! -L "$home/.claude/skills" ] && [ -L "$home/.claude/skills/merge" ]'
+check "the clone's skills stay in place"      'for d in "$repo"/skills/*; do [ -f "$d/SKILL.md" ] && [ ! -L "$d" ] || return 1; done'
+
+# Hooks from a clone that was moved away are removed; a link made through a linked folder counts
+# as this clone's.
+fresh
+mkdir -p "$home/.claude"; ln -s "$repo" "$home/via"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/gone/CLAUDE/hooks/guard-main.pl"}]}]}}\n' > "$home/.claude/settings.json"
+ln -s "$home/via/CLAUDE.md" "$home/.claude/CLAUDE.md"
+out=$(run install --apply)
+check "a moved clone's hook is removed"     '! grep -q /gone/ "$home/.claude/settings.json"'
+check "a link through a linked folder is kept" '[ "$(readlink "$home/.claude/CLAUDE.md")" = "$home/via/CLAUDE.md" ]'
+run uninstall --apply > /dev/null
+check "uninstall removes a link through a linked folder" '[ ! -e "$home/.claude/CLAUDE.md" ]'
+
+# A home folder with a space in its path works.
+home="$tmp/with space"; mkdir -p "$home"
+run install --apply > /dev/null; run uninstall --apply > /dev/null
+check "uninstall works under a home with a space" '[ -z "$(find "$home/.claude/skills" -type l)" ]'
+
+# A clone that is ~/.claude itself, or holds it, is refused before anything changes.
+fresh
+cp -R "$repo" "$home/.claude"
+got=0; out=$(HOME="$home" "$home/.claude/scripts/install.sh" --apply 2>&1) || got=$?
+check "a clone at ~/.claude is refused"     '[ "$got" -ne 0 ] && [ -f "$home/.claude/CLAUDE.md" ] && [ ! -L "$home/.claude/CLAUDE.md" ] && [ -z "$(ls "$home/.claude" | grep bak)" ]'
+
+# A link of your own is backed up, not replaced without a trace.
+fresh
+mkdir -p "$home/.claude/skills" "$home/dotfiles/agents" "$home/dotfiles/merge"
+ln -s "$home/dotfiles/agents" "$home/.claude/agents"; ln -s "$home/dotfiles/merge" "$home/.claude/skills/merge"
+run install --apply > /dev/null
+check "your own agents link is backed up"   '[ "$(readlink "$home"/.claude/agents.bak.*)" = "$home/dotfiles/agents" ]'
+check "your own skill link is backed up"    '[ "$(readlink "$home"/.claude/skills.bak/merge.*)" = "$home/dotfiles/merge" ]'
+
+# Ask rules you had before install stay after uninstall.
+fresh
+mkdir -p "$home/.claude"; printf '{"permissions":{"ask":["Bash(npm publish*)","Bash(rm*)"]}}\n' > "$home/.claude/settings.json"
+run install --apply > /dev/null; run uninstall --apply > /dev/null
+check "your own copy of a shipped rule stays" '[ "$(asks)" = "Bash(npm publish*),Bash(rm*)" ]'
+
+# Backups are readable only by you, and two runs in a row keep both backups.
+fresh
+mkdir -p "$home/.claude"; printf '{"env":{"TOKEN":"placeholder"}}\n' > "$home/.claude/settings.json"; chmod 600 "$home/.claude/settings.json"
+(umask 022; run install --apply > /dev/null; run uninstall --apply > /dev/null)
+check "a settings backup is private"        '[ -z "$(find "$home/.claude" -name "settings.json.bak*" -perm -004)" ]'
+check "settings.json stays private"         '[ -z "$(find "$home/.claude" -name settings.json -perm -004)" ]'
+check "two runs in a second keep two backups" '[ "$(ls "$home"/.claude/settings.json.bak* | wc -l | tr -d " ")" = 2 ]'
+check "the first backup is the original"    'grep -q placeholder "$(ls "$home"/.claude/settings.json.bak* | head -1)" && ! grep -q guard-main "$(ls "$home"/.claude/settings.json.bak* | head -1)"'
+
+# A settings.json that cannot be written back stops the run before anything changes.
+fresh
+mkdir -p "$home/.claude"; printf '{"e":1e400}\n' > "$home/.claude/settings.json"
+got=0; out=$(run install --apply) || got=$?
+check "a number JSON cannot hold stops the run" '[ "$got" -ne 0 ] && [ ! -e "$home/.claude/CLAUDE.md" ]'
+fresh
+mkdir -p "$home/.claude" "$home/ro"; printf '{}\n' > "$home/ro/settings.json"; ln -s "$home/ro/settings.json" "$home/.claude/settings.json"; chmod 555 "$home/ro"
+got=0; out=$(run install --apply) || got=$?
+chmod 755 "$home/ro"
+check "a read-only settings folder stops the run first" '[ "$got" -ne 0 ] && [ ! -e "$home/.claude/CLAUDE.md" ]'
 
 # An unknown option is refused.
 fresh

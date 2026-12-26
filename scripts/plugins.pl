@@ -42,12 +42,12 @@ my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
 $| = 1;      # so the log shows how far a run got
 # ~/.claude links into the clone, so claude needs access to the folder the clone is in.
 my $ACCESS = "allow claude in System Settings > Privacy & Security > Files & Folders";
-my (@failed, @new, @still_on);
+my (@failed, @new, @needed, @still_on);
 
 if ($opt{schedule})   { schedule();   exit 0 }
 if ($opt{unschedule}) { unschedule(); exit 0 }
 eval { sync(); 1 } or failed('sync', $@);
-notify() if $opt{apply} && $opt{notify} && (@new || @failed);
+notify() if $opt{apply} && $opt{notify} && (@new || @needed || @failed);
 exit(@failed ? 1 : 0);
 
 sub sync {
@@ -83,7 +83,9 @@ sub sync {
                     $have = settle($id, $state, \%others, $have);
                 }
                 save($state, $id, 'done') if !$was;
-                $updated++ if exists $have->{$id} && claude(qw(plugin update), @USER, $id);
+                next unless exists $have->{$id};
+                $updated++ if claude(qw(plugin update), @USER, $id);
+                $have = note_needed($id, $state, $have);
             }
         }
     }
@@ -125,6 +127,19 @@ sub settle {
     }
     push @new, grep { exists $now->{$_} && !$now->{$_} && !exists $before->{$_} } $id, grep { $_ ne $id } @woke;
     save($state, $id, !exists $now->{$id} ? undef : $now->{$id} ? 'installing' : 'done');
+    return $now;
+}
+
+# An update turns on what the plugin newly depends on. That stays on, or a plugin you use would
+# break, but you are told. Returns what is installed.
+sub note_needed {
+    my ($id, $state, $before) = @_;
+    my $now = installed();
+    for my $one (grep { $now->{$_} && !$before->{$_} } sort keys %$now) {
+        print "now on   $one (needed by $id)\n";
+        push @needed, "$one (needed by $id)";
+        save($state, $one, 'done');
+    }
     return $now;
 }
 
@@ -193,6 +208,7 @@ sub capture {
 sub notify {
     my $text = join '. ',
         (@still_on ? 'STILL ON: ' . join(', ', @still_on) : ()),
+        (@needed ? 'Now on: ' . join(', ', @needed) : ()),
         (@new ? 'New, switched off: ' . join(', ', @new) : ()),
         (@failed ? scalar(@failed) . " failed, see $log" : ());
     capture(1, 'osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Claude plugins"', '-e', 'end run', $text);

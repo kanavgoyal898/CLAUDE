@@ -33,7 +33,8 @@ open my $o, '>', "$c/plugins/installed_plugins.json"; print $o encode_json({ ver
 open $o, '>', "$c/settings.json"; print $o encode_json({ enabledPlugins => \%on });
 PUBLISH
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
-# and turns on dependencies, and disabling a plugin that is off is an error.
+# and turns on dependencies, so does updating a plugin that is on, and disabling a plugin that is
+# off is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
 #   hang: these commands never finish in time.
 #   partial: installs only the dependencies, then exits 1.
@@ -53,7 +54,7 @@ if ($ARGV[1] eq 'marketplace') { system 'cp', "$ENV{FAKE}/known-after.json", "$E
 my ($do, $id) = @ARGV[1, -1];
 my $list = load();
 my ($it) = grep { $_->{id} eq $id && $_->{scope} eq 'user' } @$list;
-if ($do eq 'install') {
+if ($do eq 'install' || ($do eq 'update' && $it && $it->{enabled})) {
     for my $one ($id, map { (split)[1] } grep { (split)[0] eq $id } lines_of('deps')) {
         my ($have) = grep { $_->{id} eq $one && $_->{scope} eq 'user' } @$list;
         push @$list, $have = { id => $one, scope => 'user' } unless $have;
@@ -144,6 +145,15 @@ check "a dependency is off on an empty setup too" 'is helper@other off'
 reset '[{"id":"helper@other","scope":"user","enabled":false}]'; echo "$N helper@other" > "$FAKE/deps"
 echo "plugin disable --scope user helper@other" > "$FAKE/fail"; run --apply
 check "a plugin you had is never removed"       'is helper@other on && printf "%s" "$out" | grep -q "helper@other is STILL ON"'
+
+reset; echo "$H $N" > "$FAKE/deps"; run --apply --notify
+check "a dependency that an update adds to a plugin you use stays on" '[ "$got" -eq 0 ] && is $H on && is $N on'
+check "and is announced as on"                  'grep "^osascript" "$CALLS" | grep -q "Now on: $N (needed by $H)"'
+check "and is not installed a second time"      '! called "plugin install --scope user $N"'
+run --apply --notify
+check "the next run leaves it on and says nothing" '[ "$got" -eq 0 ] && is $N on && ! grep -q "^osascript" "$CALLS"'
+reset "[{\"id\":\"$H\",\"scope\":\"user\",\"enabled\":false}]"; echo "$H $N" > "$FAKE/deps"; run --apply
+check "updating a plugin that is off turns nothing on" 'is $H off && is $N off'
 
 reset; echo "plugin disable --scope user $N" > "$FAKE/fail"; run --apply --notify
 check "a plugin that cannot be switched off is removed" '[ "$got" -eq 1 ] && is $N ""'

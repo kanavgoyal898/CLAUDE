@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Tests for hooks/ask-production.pl. Each case feeds the hook the JSON that Claude Code sends
+# before a Bash tool call, then checks whether it asks: an "ask" decision on stdout and exit 0.
+set -uo pipefail
+hook="$(cd "$(dirname "$0")/.." && pwd)/hooks/ask-production.pl"
+failures=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+input() {
+  perl -MJSON::PP -e 'print JSON::PP->new->encode({tool_name => $ARGV[0], tool_input => {command => $ARGV[1]}, cwd => $ARGV[2]})' "$@"
+}
+
+# expect ask|run name command: ask wants an ask decision, run wants no output.
+expect() {
+  local want=$1 name=$2 cmd=$3 got=0 out saw=run
+  out=$(input Bash "$cmd" "$tmp" | ASK_PRODUCTION_POLICY=${policy:-} "$hook" 2>&1) || got=$?
+  printf '%s' "$out" | grep -F '"permissionDecision":"ask"' > /dev/null && saw=ask
+  if [ "$got" -eq 0 ] && [ "$saw" = "$want" ]; then echo "ok   $name"
+  else echo "FAIL $name: want $want, got $saw (exit $got)"; echo "$out" | sed 's/^/  /'; failures=$((failures + 1)); fi
+}
+
+# Commands that change a live system: deploys, cluster and infrastructure changes.
+expect ask "kubectl apply asks"                   'kubectl apply -f deploy.yaml'
+expect ask "kubectl with a context asks"          'kubectl --context prod delete pod web-1'
+expect ask "kubectl rollout restart asks"         'kubectl rollout restart deploy/web'
+expect ask "kubectl scale asks"                   'kubectl scale deploy/web --replicas=0'
+expect ask "helm upgrade asks"                    'helm upgrade --install web ./chart'
+expect ask "helm uninstall asks"                  'helm uninstall web'
+expect ask "terraform apply asks"                 'terraform apply -auto-approve'
+expect ask "terraform -chdir destroy asks"        'terraform -chdir=infra destroy'
+expect ask "terraform state rm asks"              'terraform state rm aws_instance.web'
+expect ask "tofu apply asks"                      'tofu apply'
+expect ask "pulumi up asks"                       'pulumi up --yes'
+expect ask "cdk deploy asks"                      'npx cdk deploy --all'
+expect ask "serverless deploy asks"               'serverless deploy --stage prod'
+expect ask "vercel --prod asks"                   'vercel --prod'
+expect ask "vercel deploy --prod asks"            'npx vercel deploy --prod'
+expect ask "netlify deploy --prod asks"           'netlify deploy --prod --dir dist'
+expect ask "fly deploy asks"                      'fly deploy'
+expect ask "flyctl deploy asks"                   'flyctl deploy --app web'
+expect ask "wrangler deploy asks"                 'npx wrangler deploy'
+expect ask "firebase deploy asks"                 'firebase deploy --only hosting'
+expect ask "gcloud run deploy asks"               'gcloud run deploy web --image x'
+expect ask "gcloud app deploy asks"               'gcloud app deploy'
+expect ask "aws cloudformation deploy asks"       'aws cloudformation deploy --template-file t.yml --stack-name web'
+expect ask "aws ecs update-service asks"          'aws ecs update-service --cluster c --service web --force-new-deployment'
+expect ask "aws lambda update asks"               'aws lambda update-function-code --function-name f --zip-file fileb://f.zip'
+expect ask "aws s3 sync --delete asks"            'aws s3 sync dist s3://site --delete'
+expect ask "aws s3 rm asks"                       'aws s3 rm s3://site/index.html'
+expect ask "a git push to heroku asks"            'git push heroku main'
+expect ask "eb deploy asks"                       'eb deploy web-prod'
+expect ask "ansible-playbook asks"                'ansible-playbook -i prod site.yml'
+expect ask "npm run deploy asks"                  'npm run deploy'
+expect ask "pnpm deploy:prod asks"                'pnpm run deploy:prod'
+expect ask "make deploy asks"                     'make deploy'
+expect ask "a deploy workflow run asks"           'gh workflow run deploy.yml -f env=prod'
+expect ask "sudo kubectl apply asks"              'sudo -E kubectl apply -f x.yaml'
+
+# Reads, plans and dry runs do not ask, or the prompts stop being read.
+expect run "kubectl get runs"                     'kubectl get pods -l app=delete'
+expect run "kubectl describe runs"                'kubectl describe deploy/web'
+expect run "kubectl logs runs"                    'kubectl logs web-1'
+expect run "kubectl apply --dry-run runs"         'kubectl apply --dry-run=client -f x.yaml'
+expect run "kubectl diff runs"                    'kubectl diff -f x.yaml'
+expect run "helm template runs"                   'helm template web ./chart'
+expect run "helm upgrade --dry-run runs"          'helm upgrade web ./chart --dry-run'
+expect run "terraform plan runs"                  'terraform plan -out plan.bin'
+expect run "terraform init runs"                  'terraform init'
+expect run "pulumi preview runs"                  'pulumi preview'
+expect run "cdk diff runs"                        'npx cdk diff'
+expect run "vercel preview deploy runs"           'vercel deploy'
+expect run "netlify draft deploy runs"            'netlify deploy --dir dist'
+expect run "aws s3 ls runs"                       'aws s3 ls s3://site'
+expect run "aws s3 sync without --delete runs"    'aws s3 sync s3://site ./backup'
+expect run "aws describe runs"                    'aws ecs describe-services --cluster c'
+expect run "ansible-playbook --check runs"        'ansible-playbook -i prod site.yml --check'
+expect run "a git push to origin runs"            'git push origin feat/x'
+expect run "npm run build runs"                   'npm run build'
+expect run "a commit about deploys runs"          'git commit -m "kubectl apply was wrong"'
+expect run "grep for deploy runs"                 "grep -rn 'terraform apply' docs"
+expect run "a ci workflow run runs"               'gh workflow run ci.yml'
+
+got=0; out=$(printf 'not json' | "$hook" 2>&1) || got=$?
+if [ "$got" -eq 0 ] && [ -z "$out" ]; then echo "ok   input that is not JSON runs quietly"
+else echo "FAIL input that is not JSON: exit $got, output '$out'"; failures=$((failures + 1)); fi
+
+out=$(input Bash 'terraform destroy' "$tmp" | "$hook")
+if printf '%s' "$out" | grep -F 'ask-production:' > /dev/null; then echo "ok   the reason names the hook"
+else echo "FAIL the reason lacks the hook name: $out"; failures=$((failures + 1)); fi
+
+policy="$tmp/missing"
+expect ask "a missing policy file asks"           'ls'
+printf '^make\\s+ship(?:\\s|$)  # ships it\n' > "$tmp/mine"; policy="$tmp/mine"
+expect ask "a custom policy rule asks"            'make ship'
+expect run "a custom policy drops the defaults"   'terraform apply'
+unset policy
+
+[ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
+exit $(( failures > 0 ))

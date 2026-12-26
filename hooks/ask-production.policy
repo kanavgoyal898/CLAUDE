@@ -1,0 +1,29 @@
+# Policy for hooks/ask-production.pl: commands that change a live system, such as a deploy or a
+# change to a cluster or to infrastructure. Reads, plans, diffs and dry runs do not ask.
+# One rule per line: a Perl regex, two or more spaces, "# ", and the reason shown to the user.
+# The regex is matched against each simple command, as its words joined by single spaces, with
+# the program's folder, assignments and wrappers (sudo, doas, env, nice, timeout, with their
+# options) removed, and git's global options removed. A space inside one quoted word does not
+# match \s. (?:\S+\s+)* before a program allows a runner such as npx or bunx.
+# Set ASK_PRODUCTION_POLICY to the path of your own file to replace this one.
+
+^kubectl(?!.*\s--dry-run(?:=\S+)?(?:\s|$))\s(?:.*\s)?(?:apply|create|delete|replace|patch|edit|scale|autoscale|set|label|annotate|drain|cordon|uncordon|taint|expose|run|rollout\s+(?:restart|undo|pause|resume))(?:\s|$)  # changes a Kubernetes cluster
+^helm(?!.*\s--dry-run(?:=\S+)?(?:\s|$))\s(?:.*\s)?(?:install|upgrade|uninstall|delete|rollback)(?:\s|$)  # changes a release in a Kubernetes cluster
+^(?:terraform|tofu)\s(?:-chdir=\S+\s)?(?:apply|destroy|import|taint|untaint|force-unlock|state\s+(?:rm|mv|push|replace-provider))(?:\s|$)  # changes real infrastructure or its state
+^pulumi\s(?:.*\s)?(?:up|update|destroy|refresh|cancel|import|stack\s+rm)(?:\s|$)  # changes real infrastructure or its state
+^(?:\S+\s+)*cdk\s+(?:deploy|destroy)(?:\s|$)  # changes real infrastructure
+^(?:\S+\s+)*(?:serverless|sls)\s+(?:deploy|remove)(?:\s|$)  # deploys or removes a live service
+^(?:\S+\s+)*vercel\s(?:.*\s)?(?:--prod|--production|promote|rollback|remove|rm)(?:\s|$)  # changes the production site
+^(?:\S+\s+)*netlify\s+deploy\s(?:.*\s)?(?:--prod|-p)(?:\s|$)  # deploys to the production site
+^(?:fly|flyctl)\s+(?:deploy|destroy|scale|apps\s+destroy|secrets\s+(?:set|unset))(?:\s|$)  # changes a live app
+^(?:\S+\s+)*wrangler\s+(?:deploy|publish|delete|rollback|secret\s+put)(?:\s|$)  # changes a live worker
+^(?:\S+\s+)*firebase\s+(?:deploy|hosting:disable|functions:delete)(?:\s|$)  # changes a live project
+^gcloud\s(?:.*\s)?(?:deploy|delete|update)(?:\s|$)  # changes a live cloud resource
+^aws\s(?:.*\s)?(?:cloudformation\s+(?:deploy|delete-stack|update-stack)|ecs\s+update-service|lambda\s+update-function-\S+|s3\s+(?:rm|rb)|s3\s+sync\s(?:.*\s)?--delete|ec2\s+terminate-instances|rds\s+delete-\S+|deploy\s+create-deployment)(?:\s|$)  # changes a live cloud resource
+^git push\s(?:.*\s)?heroku(?:\s|$)  # deploys to Heroku
+^heroku\s+(?:releases:rollback|apps:destroy|pg:reset|config:set|config:unset|ps:scale)(?:\s|$)  # changes a live app
+^eb\s+(?:deploy|terminate|swap)(?:\s|$)  # changes a live environment
+^ansible-playbook(?!.*\s(?:--check|-C)(?:\s|$))\s  # changes the hosts in the inventory
+^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?deploy\S*(?:\s|$)  # runs the project's deploy script
+^make\s(?:.*\s)?deploy\S*(?:\s|$)  # runs the project's deploy target
+^gh\s+workflow\s+run\s+\S*(?i:deploy|release|prod)\S*(?:\s|$)  # starts a deploy workflow

@@ -1,8 +1,10 @@
 # Policy for hooks/ask-protected.pl: files whose edit can leak a secret or change the guardrails,
 # so Claude asks before an Edit, Write, MultiEdit or NotebookEdit of one. One rule per line: a
 # Perl regex, two or more spaces, "# ", and the reason shown to the user. The regex is matched
-# against the file's absolute path, and against the path a symlink points to. A rule that starts
-# with ~/ matches below the home folder.
+# against the file's absolute path, with // and .. removed, and against the path its links
+# point to, even for a file that does not exist yet. Case is ignored, because macOS file systems
+# fold it. A rule that starts with ~/ matches below the home folder, and one that starts with
+# @HOOKS@/ below the folder these hooks are in.
 # Set ASK_PROTECTED_POLICY to the path of your own file to replace this one.
 
 (?:^|/)\.env(?:\.(?!(?:example|sample|template|dist)$)[^/]+)?$  # holds secrets
@@ -15,5 +17,7 @@
 ^~/\.config/gcloud/  # holds cloud credentials
 (?:^|/)(?:credentials|secrets?|service-account)[^/]*\.json$  # holds secrets
 (?:^|/)\.claude/settings(?:\.local)?\.json$  # sets Claude Code's permissions and hooks
+@HOOKS@/(?:[^/]+\.(?:pl|policy)|lib/[^/]+\.pm)$  # is one of the hooks that guard Claude Code
+~/\.claude/hooks/  # is a hook Claude Code runs
 (?:^|/)\.git/(?:config$|hooks/)  # changes what git runs
 (?:^|/)\.github/workflows/  # changes what CI runs, with the repo's secrets

@@ -64,6 +64,26 @@ expect run "a Bash call is ignored"             "$r/.env" Bash
 ln -s "$home/.claude/settings.json" "$r/src/linked.json"; : > "$home/.claude/settings.json"
 expect ask "a symlink to settings.json asks"    "$r/src/linked.json"
 
+# Path forms found in review.
+ln -s "$r/.github/workflows" "$r/wf"
+expect ask "a new file under a linked folder asks" "$r/wf/new.yml" Write
+ln -s "$r/.env" "$r/dangling"
+expect ask "a dangling link to .env asks"        "$r/dangling" Write
+expect ask "a // in the path asks"               "$r/.github//workflows/x.yml" Write
+expect ask "a .. in the path asks"               "$r/src/../.git/info/../config" Write
+expect ask "a different case asks"               "$r/.GitHub/workflows/x.yml" Write
+expect ask ".Env asks"                           "$r/.Env" Write
+expect ask "a hook script asks"                  "$(cd "$(dirname "$hook")" && pwd)/guard-main.pl"
+expect ask "a hook policy asks"                  "$(cd "$(dirname "$hook")" && pwd)/ask-protected.policy"
+expect ask "the shared hook code asks"           "$(cd "$(dirname "$hook")" && pwd)/lib/AskPolicy.pm"
+expect ask "a hook in ~/.claude/hooks asks"      "$home/.claude/hooks/x.sh" Write
+out=$(input Write file_path "$(perl -e 'print +(getpwuid $<)[7]')/.ssh/authorized_keys" | env -u HOME "$hook")
+if printf '%s' "$out" | grep -F '"ask"' > /dev/null; then echo "ok   with HOME unset, ~/ rules still work"
+else echo "FAIL with HOME unset, a ~/.ssh edit ran"; failures=$((failures + 1)); fi
+printf '~/\\.secrets/  # mine\n' > "$tmp/tilde"; policy="$tmp/tilde"
+expect ask "a custom ~/ rule without ^ asks"     "$home/.secrets/x" Write
+unset policy
+
 got=0; out=$(printf 'not json' | "$hook" 2>&1) || got=$?
 if [ "$got" -eq 0 ] && [ -z "$out" ]; then echo "ok   input that is not JSON runs quietly"
 else echo "FAIL input that is not JSON: exit $got, output '$out'"; failures=$((failures + 1)); fi

@@ -42,7 +42,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `require-tests.pl` | Before each Bash command | Blocks `gh pr create` for a `feat` or `fix` PR that changes code but no test file |
 | `check-completion.pl` | When Claude is about to stop (opt-in) | Asks Claude once to commit, push or explain work that is not saved before it ends the turn |
 | `gate-quality.pl` | Before `gh pr create` (opt-in) | Runs the repo's own check command, set with `git config claude.qualityGate`, and blocks the PR if it fails |
-| `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm`, `lib/PrRange.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, the policy reading and ask decision for the three ask hooks, and the base and branch of a PR for the require hooks |
+| `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm`, `lib/PrRange.pm`, `lib/Handoff.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, the policy reading and ask decision for the three ask hooks, the base and branch of a PR for the require hooks, and the test of which `HANDOFF.md` the two session-start hooks trust |
 
 ### Skill and agent lists
 

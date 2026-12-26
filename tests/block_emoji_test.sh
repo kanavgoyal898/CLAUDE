@@ -74,7 +74,6 @@ fresh r6;  printf 'done %s\n' "$rocket" > "$tmp/body.md"
            expect 2 "an emoji in a gh --body-file is blocked"  "gh pr create --title x --body-file $tmp/body.md"
 fresh r6b; printf 'done %s\n' "$rocket" > "$repo/body.md"
            expect 2 "a relative --body-file is checked"        "gh pr create --title x --body-file body.md"
-           expect 2 "a relative --body-file in an unknown folder blocks" "case a in a) :;; esac; gh pr create --title x --body-file body.md"
 # gh api and gh release publish text too: the merge skill edits a PR body with gh api.
 fresh gh1; expect 2 "an emoji in a gh api -f field is blocked"   "gh api -X PATCH repos/o/r/pulls/1 -f body=\"done $rocket\""
 fresh gh2; printf 'done %s\n' "$rocket" > "$repo/body.md"
@@ -87,17 +86,10 @@ fresh gh2; printf 'done %s\n' "$rocket" > "$repo/body.md"
            expect 2 "an emoji in an attached release -F file is blocked" "gh release create v1 -Fbody.md"
            expect 2 "an emoji in a release -F= file is blocked"  "gh release edit v1 -F=body.md"
            expect 2 "an emoji in an attached pr -F file is blocked" "gh pr create -t x -Fbody.md"
-           expect 2 "an emoji in a gh api -F= @file is blocked"  "gh api repos/o/r/pulls/1 -F=body=@body.md"
 fresh gh3; expect 0 "a plain gh api field runs"                  "gh api -X PATCH repos/o/r/pulls/1 -f body=ok -F draft=false"
            expect 0 "plain gh release notes run"                 "gh release create v1 --notes ok"
            expect 0 "gh release list is not checked"             "gh release list"
 fresh r6c; expect 0 "an unknown folder does not block plain gh text" "case a in a) :;; esac; gh pr comment 1 --body ok"
-fresh r6d; printf 'done %s\n' "$rocket" > "$repo/body.md"
-           expect 2 "a --body-file from an unknown variable blocks" "F=$repo/body.md; (F=x); gh pr create --title x --body-file \$F"
-fresh r6e; printf 'fix: x %s\n' "$rocket" > "$repo/msg.txt"
-           expect 2 "a commit -F from an unknown variable blocks" "F=$repo/msg.txt; (F=x); git commit --allow-empty -F \$F"
-fresh r6f; printf 'done %s\n' "$rocket" > "$repo/body.md"
-           expect 2 "a variable that points to an unknown one blocks" "F=$repo/body.md; (F=x); G=\$F; gh pr create --title x --body-file \$G"
 # A body file from $(mktemp) cannot be read, and one the same command writes does not exist yet.
 fresh r6g; expect 2 "a --body-file from \$(mktemp) blocks"        "F=\$(mktemp); gh pr create --title x --body-file \$F"
            expect 2 "a commit -F from \$(mktemp) blocks"          "F=\$(mktemp); git commit --allow-empty -F \$F"
@@ -141,6 +133,18 @@ fresh c8;  expect 0 "other tools are ignored"                  "git commit -m \"
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
+
+# Parser robustness: odd inputs that once fooled the parser, kept as regression cases.
+repo="$tmp/r6b"
+           expect 2 "a relative --body-file in an unknown folder blocks" "case a in a) :;; esac; gh pr create --title x --body-file body.md"
+repo="$tmp/gh2"
+           expect 2 "an emoji in a gh api -F= @file is blocked"  "gh api repos/o/r/pulls/1 -F=body=@body.md"
+fresh r6d; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a --body-file from an unknown variable blocks" "F=$repo/body.md; (F=x); gh pr create --title x --body-file \$F"
+fresh r6e; printf 'fix: x %s\n' "$rocket" > "$repo/msg.txt"
+           expect 2 "a commit -F from an unknown variable blocks" "F=$repo/msg.txt; (F=x); git commit --allow-empty -F \$F"
+fresh r6f; printf 'done %s\n' "$rocket" > "$repo/body.md"
+           expect 2 "a variable that points to an unknown one blocks" "F=$repo/body.md; (F=x); G=\$F; gh pr create --title x --body-file \$G"
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

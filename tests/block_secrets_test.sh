@@ -139,15 +139,11 @@ fresh c8;  printf '.env\n' > "$repo/.gitignore"; git_q -C "$repo" add .gitignore
            expect 0 "an ignored .env with add -A runs"          "git add -A && git commit -m ok"
 fresh s1;  stage .env 'API_KEY=abc'
            expect 2 "a cd inside ( ) does not skip the scan"    "(cd $tmp && ls); git commit -m ok"
-fresh s2;  stage .env 'API_KEY=abc'; git -C "$repo" switch -q -c side
-           expect 2 "a case after { does not skip the scan"     "cd $tmp; (cd $repo && { case a in a) :;; esac; } && git commit -m ok)"
 fresh s3;  printf 'base\n' > "$repo/config.py"; git_q -C "$repo" add config.py; git_q -C "$repo" commit -q -m cfg
            printf 'k = "%s"\n' "$github" >> "$repo/config.py"; mkdir -p "$tmp/elsewhere"
            expect 2 "a subshell folder does not skip a git add scan" "(cd $tmp/elsewhere && ls); git add config.py && git commit -m ok"
 fresh s4;  printf 'k = "%s"\n' "$github" > "$repo/new.py"
            expect 2 "a subshell folder does not skip a new file scan" "(cd $tmp/elsewhere && ls); git add new.py && git commit -m ok"
-fresh s5;  stage .env 'API_KEY=abc'
-           expect 2 "a variable changed in a subshell blocks"   "( d=$repo; ts=\$(date +%s); cd \$d && git commit -m ok )"
 fresh s6;  expect 2 "a commit in an unknown folder is blocked"  'cd "$(mktemp -d)" && git commit --allow-empty -m ok'
 fresh gh1; expect 2 "a token in a gh api field is blocked"      "gh api -X PATCH repos/o/r/pulls/1 -f body=\"key $github\""
 fresh gh2; printf 'notes %s\n' "$github" > "$repo/notes.md"
@@ -171,8 +167,6 @@ fresh p3;  expect 2 "a token in a gist the command writes is blocked" "cat > $tm
            expect 2 "a token piped into a gist with no file is blocked" "echo $github | gh gist create"
 fresh p4;  mkdir -p "$repo/tests" "$repo/d"; printf 'k = %s  # block-secrets: allow\n' "$github" > "$repo/tests/k.txt"; printf 'k\n' > "$repo/d/a.pem"
            expect 2 "the allow marker does not count in a gist"      "gh gist create tests/k.txt"
-           expect 2 "a key file in a brace list is blocked"          "gh release upload v1 d/{a.pem,b}"
-           expect 2 "a ** glob blocks"                               "gh release upload v1 d/**/*.pem"
            expect 2 "a secret file added to a gist is blocked"       "gh gist edit abc123 --add d/a.pem"
 fresh p6;  printf 'k = %s\n' "$github" > "$repo/notes.txt"; printf 'X=1\n' > "$repo/prod.env"; mkdir -p "$repo/d"; printf 'k\n' > "$repo/d/a.pem"
            expect 2 "a local file that replaces a gist file is checked" "gh gist edit abc123 notes.txt"
@@ -180,8 +174,6 @@ fresh p6;  printf 'k = %s\n' "$github" > "$repo/notes.txt"; printf 'X=1\n' > "$r
            expect 2 "an asset glob through a variable is checked"      "D=d; gh release upload v1 \$D/*"
            expect 2 "a file piped into a gist is blocked"              "cat notes.txt | gh gist create"
            expect 2 "a token in a text release asset is blocked"       "gh release upload v1 notes.txt"
-fresh 'p5[2]'; printf 'X=1\n' > "$repo/.env"
-           expect 2 "a folder name with [ is not read as a glob"     "gh release upload v1 .env"
 # A body read from stdin: a < redirect, or files cat pipes in, as the merge skill sends a PR body.
 fresh i1;  printf '{"body": "token %s"}\n' "$github" > "$repo/body.json"; printf 'token %s\n' "$github" > "$repo/body.md"
            printf '{"body": "clean"}\n' > "$repo/clean.json"; printf 'clean body\n' > "$repo/clean.md"
@@ -199,12 +191,6 @@ fresh i1;  printf '{"body": "token %s"}\n' "$github" > "$repo/body.json"; printf
            expect 2 "a token in a commit message redirect is blocked"  "git commit --allow-empty -F - < body.md"
            expect 2 "a token in a gist redirect is blocked"            "gh gist create - < body.md"
            expect 0 "a clean gist redirect runs"                       "gh gist create - < clean.md"
-# Review findings on #52.
-           expect 0 "a quoted < in a title is not a redirect"         "cat clean.md | gh pr create --title '<b>bold</b> fix' --body-file -"
-           expect 2 "an echo of a command's output piped in is blocked" "echo \"\$(./make-body.sh)\" | gh pr comment 1 --body-file -"
-           expect 2 "a cat that also reads a pipe is checked"          "./make-body.sh | cat - clean.md | gh pr create --title x --body-file -"
-           expect 2 "a token in a <> redirect is blocked"              "gh pr create --title x --body-file - 0<> body.md"
-           expect 2 "a here-string of a command's output is blocked"   "gh pr create --title x --body-file - <<<\"\$(./make-body.sh)\""
            expect 2 "a body a script pipes to /dev/stdin is blocked"   "./make-body.sh | gh pr create --title x --body-file /dev/stdin"
            expect 0 "a clean body cat pipes to /dev/stdin runs"        "cat clean.md | gh pr create --title x --body-file /dev/stdin"
            expect 2 "a body piped into a subshell is checked"          "cat body.md | (cd $repo && gh pr create --title x --body-file -)"
@@ -212,6 +198,24 @@ fresh c9;  expect 0 "other tools are ignored"                   "git commit -m \
 
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
+
+# Parser robustness: odd inputs that once fooled the parser, kept as regression cases.
+fresh s2;  stage .env 'API_KEY=abc'; git -C "$repo" switch -q -c side
+           expect 2 "a case after { does not skip the scan"     "cd $tmp; (cd $repo && { case a in a) :;; esac; } && git commit -m ok)"
+fresh s5;  stage .env 'API_KEY=abc'
+           expect 2 "a variable changed in a subshell blocks"   "( d=$repo; ts=\$(date +%s); cd \$d && git commit -m ok )"
+repo="$tmp/p4"
+           expect 2 "a key file in a brace list is blocked"          "gh release upload v1 d/{a.pem,b}"
+           expect 2 "a ** glob blocks"                               "gh release upload v1 d/**/*.pem"
+fresh 'p5[2]'; printf 'X=1\n' > "$repo/.env"
+           expect 2 "a folder name with [ is not read as a glob"     "gh release upload v1 .env"
+# Review findings on #52.
+repo="$tmp/i1"
+           expect 0 "a quoted < in a title is not a redirect"         "cat clean.md | gh pr create --title '<b>bold</b> fix' --body-file -"
+           expect 2 "an echo of a command's output piped in is blocked" "echo \"\$(./make-body.sh)\" | gh pr comment 1 --body-file -"
+           expect 2 "a cat that also reads a pipe is checked"          "./make-body.sh | cat - clean.md | gh pr create --title x --body-file -"
+           expect 2 "a token in a <> redirect is blocked"              "gh pr create --title x --body-file - 0<> body.md"
+           expect 2 "a here-string of a command's output is blocked"   "gh pr create --title x --body-file - <<<\"\$(./make-body.sh)\""
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

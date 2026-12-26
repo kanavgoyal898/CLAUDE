@@ -70,28 +70,6 @@ expect 2 "--git-dir with a space is blocked"           on-feature "git --git-dir
 expect 2 "--config-env does not hide the command"      not-a-repo "git --config-env foo.bar=X -C $tmp/on-main commit -m x"
 expect 2 "a variable set earlier is followed"          not-a-repo "R=$tmp/on-main; cd \"\$R\" && git commit -m x"
 expect 2 "an unknown repo path is blocked"             not-a-repo 'cd "$(mktemp -d)" && git commit -m x'
-# Review findings: a here-string or an arithmetic shift is not a heredoc, so later lines are commands.
-expect 2 "a command after a here-string is blocked"   on-main    $'grep a <<<foo\ngit commit -m x'
-expect 2 "a quoted here-string is not a heredoc"     on-main    $'cat <<< "EOF"\ngit commit -m x'
-expect 2 'a command after $((1<<2)) is blocked'     on-main    $'echo $((1<<2))\ngit commit -m x'
-expect 2 "a command after ((x<<2)) is blocked"     on-main    $'((x = 1<<2))\ngit commit -m x'
-expect 0 "a heredoc after arithmetic still works"  on-main    $'echo $((1<<2)); cat <<EOF\ngit commit -m x\nEOF'
-# Review finding on #36: nested subshells that open with (( are not arithmetic, so heredocs after them are still skipped.
-expect 2 "an apostrophe in a heredoc after ((x) ) is skipped" on-main $'((true) && true); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
-expect 2 "a cd in a heredoc after ((x) ) is skipped"   on-main    $'((true) ); cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
-expect 2 "an unclosed (( does not hide a heredoc"     on-main    $'((true; cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
-expect 2 'a command substitution in $(( )) is checked' on-main    'echo $(( $(git commit -m x) ))'
-expect 2 "a (( in a comment does not hide a heredoc"   on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\ngit commit -m x'
-expect 2 "arithmetic does not run past a newline"    on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\necho ))\ngit commit -m x'
-expect 2 'a continued line inside $(( )) is a shift'  on-main    $'echo $(( 1 \\\n<<2 ))\ngit commit -m x'
-# An unterminated heredoc is more likely a misread << than a body, so its text is read as commands too.
-expect 2 'a $(( )) over two lines does not hide later lines' on-main $'echo $((1\n<<2))\ngit commit -m x'
-expect 2 'a quoted ) in $(( )) does not hide later lines'  on-main $'echo $(( $(echo ")") <<2 ))\ngit commit -m x'
-expect 2 "a commit after an unterminated heredoc is blocked" on-main $'cat <<EOF\nhello\ngit commit -m x'
-expect 2 "a heredoc after an unterminated one is skipped" on-main $'echo $(( $(echo ")") <<2 )); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
-expect 2 "a heredoc after let x=1<<2 is skipped"          on-main $'let x=1<<2; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
-expect 2 'a heredoc after $[1<<2] is skipped'             on-main $'echo $[1<<2]; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
-expect 2 "quoted parens do not stretch arithmetic"     on-main $'(( $(echo \'((\' >/dev/null; echo 1) )); cat <<EOF; echo "))"\nit\'s\nEOF\ngit commit -m x'
 # Review finding: a cd or an assignment inside ( ) or $( ) ends with the subshell.
 expect 2 "a cd inside ( ) does not leak out"            on-main    "(cd $tmp/not-a-repo && ls); git commit -m x"
 expect 2 "a cd into a branch inside ( ) does not leak"  on-main    "(cd $tmp/on-feature); git commit -m x"
@@ -101,25 +79,6 @@ expect 2 "a case pattern ) does not end a subshell"     on-feature "(cd $tmp/on-
 expect 2 "a case pattern ) keeps the cd before it"      on-feature "cd $tmp/on-main && case x in x) git commit -m x;; esac"
 expect 0 "a cd inside ( ) applies inside it"            on-main    "(cd $tmp/on-feature && git commit -m x)"
 expect 0 "a cd after ( ) still applies"                 on-main    "(ls); cd $tmp/on-feature && git commit -m x"
-# Review findings on #37: opens inside a case, a case after a wrapper word, and ) in a comment.
-expect 2 'a $( ) inside a case keeps the stack in step'  on-main    "(cd $tmp/on-feature; case x in x) y=\$(pwd);; esac); git commit -m x"
-expect 2 "an (x) case pattern keeps the stack in step"   on-main    "(cd $tmp/on-feature; case x in (x) true;; esac); git commit -m x"
-expect 2 "a subshell in a case arm keeps the stack"      on-main    "(cd $tmp/on-feature; case x in x) (true);; esac); git commit -m x"
-expect 2 "a case after { is still a case"                on-feature "(cd $tmp/on-main && { case x in x) true;; esac; git commit -m x; })"
-expect 2 "a case after then is still a case"             on-feature "(cd $tmp/on-main && if true; then case x in x) true;; esac; git commit -m x; fi)"
-expect 2 "a ) in a comment does not end a subshell"      on-feature "(cd $tmp/on-main # done :)"$'\n'"git commit -m x)"
-expect 2 'parens inside ${ } do not undo a cd'           on-feature "y=\${x//(/}; cd $tmp/on-main; z=\${x//)/}; git commit -m x"
-expect 2 "a case after ! is still checked"               on-feature "( cd $tmp/on-main; ! case a in b) :;; esac; git commit -m x )"
-expect 2 "a comment with ( and ) does not undo a cd"     on-feature "# step (1"$'\n'"cd $tmp/on-main"$'\n'"# done)"$'\n'"git commit -m x"
-# Second review round on #37: an unmatched ( inside a subshell, and many subshells.
-expect 2 'a ( in ${ } does not hide the outer folder'     on-main    "(cd $tmp/on-feature; echo \${x//(/}); git commit -m x"
-expect 2 "a ( in a comment does not hide the outer folder" on-main   "(cd $tmp/on-feature # see (1"$'\n'"); git commit -m x"
-many_cd=''; many_var=''; for i in $(seq 1 30); do mkdir -p "$tmp/d$i"; many_cd+="(cd $tmp/d$i); "; many_var+="(V$i=1); "; done
-start=$SECONDS
-expect 2 "30 subshells with a cd still block quickly"   on-feature "${many_cd}cd $tmp/on-main && git commit -m x"
-expect 2 "30 subshells with a variable still block"     on-main    "${many_var}git commit -m x"
-if [ $((SECONDS - start)) -le 5 ]; then echo "ok   30 subshells take under 5 s"
-else echo "FAIL 30 subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
 # Fail closed: a ) never moves the folder; if a subshell changed it, the folder is unknown.
 expect 2 "a commit after a subshell cd is blocked"      on-feature "(cd $tmp/not-a-repo && ls); git commit -m x"
 expect 2 "a ) with no ( makes the folder unknown"       on-feature "ls); git commit -m x"
@@ -127,15 +86,6 @@ expect 0 "a subshell that changes nothing runs"         on-feature "(ls); git co
 expect 0 "an absolute cd after a subshell cd runs"      on-main    "(cd $tmp/not-a-repo); cd $tmp/on-feature && git commit -m x"
 expect 0 "git -C an absolute path after a subshell runs" on-main   "(cd $tmp/not-a-repo); git -C $tmp/on-feature commit -m x"
 expect 2 "an absolute cd into main after a subshell is blocked" on-feature "(cd $tmp/not-a-repo); cd $tmp/on-main && git commit -m x"
-expect 2 "a case ) in a subshell does not let a cd leak" on-feature "cd /on-main; (case x in x) :;; esac; cd /on-feature); git commit -m x"
-deep=''; for i in $(seq 1 300); do deep+="( x$i=1; "; done; for i in $(seq 1 300); do deep+=") "; done
-start=$SECONDS
-expect 2 "300 nested subshells still block"           on-feature "${deep}; git commit -m x"
-if [ $((SECONDS - start)) -le 5 ]; then echo "ok   300 nested subshells take under 5 s"
-else echo "FAIL 300 nested subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
-opens=''; closes=''; for i in $(seq 1 64); do opens+="( "; closes+=") "; done
-expect 2 "an absolute cd past the cap stays unknown"   on-feature "${opens}cd $tmp/on-main; ( cd $tmp/on-feature ); git commit -m x ${closes}"
-expect 2 "a variable set past the cap does not leak"    on-feature "X=$tmp/on-main; ${opens}(X=$tmp/on-feature); cd \$X; git commit -m x ${closes}"
 # Each part of a pipeline and each & job runs in a subshell, so a cd there does not carry over.
 expect 2 "a cd in the first part of a pipeline does not leak"  on-main    "cd $tmp/on-feature | true; git commit -m x"
 expect 2 "a cd in the last part of a pipeline does not leak"   on-main    "true | cd $tmp/on-feature; git commit -m x"
@@ -152,25 +102,6 @@ expect 0 ">&2 is a redirect, not a job"                        on-main    "cd $t
 expect 0 "2>&1 is a redirect, not a job"                       on-main    "cd $tmp/on-feature 2>&1; git commit -m x"
 expect 0 ">| is a redirect, not a pipe"                        on-main    "cd $tmp/on-feature >|/dev/null; git commit -m x"
 expect 0 "&> is a redirect, not a job"                         on-main    "cd $tmp/on-feature &>/dev/null; git commit -m x"
-# Review findings on #47: a quoted > is not a redirect, a newline after | continues the
-# pipeline, and a group or loop that is piped or sent to the background is a subshell.
-expect 2 "a quoted > before | does not hide a command"     on-main    "echo '>'| git commit -m x"
-expect 2 "a quoted > before & does not hide a command"     on-main    'echo ">"& git commit -m x'
-expect 2 "an escaped > before & does not hide a command"   on-main    'echo \>& git commit -m x'
-expect 2 "a quoted < before & does not hide a command"     on-main    "echo '<'& git commit -m x"
-expect 2 "a quoted > before & does not hide a cd"          on-feature "echo '>'& cd $tmp/on-main; git commit -m x"
-expect 2 "a newline after | continues the pipeline"        on-main    "true |"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
-expect 2 "a newline after && continues the list"           on-main    "cd $tmp/on-feature &&"$'\n'"ls & git commit -m x"
-expect 2 "a cd in a piped { } group does not leak"         on-main    "{ cd $tmp/on-feature; } | true; git commit -m x"
-expect 2 "a cd in a background loop does not leak"         on-main    "while false; do cd $tmp/on-feature; done & git commit -m x"
-expect 2 "a cd in a piped if does not leak"                on-main    "if true; then cd $tmp/on-feature; fi | cat; git commit -m x"
-expect 2 "a cd in a nested piped group does not leak"      on-main    "while true; do if true; then cd $tmp/on-feature; fi; done | cat; git commit -m x"
-expect 2 "a group after then is counted"                   on-main    "if a; then { cd $tmp/on-feature; }; fi | cat; git commit -m x"
-expect 2 "a group after time is counted"                   on-main    "time { cd $tmp/on-feature; } | true; git commit -m x"
-expect 2 "a piped group inside a group does not leak"      on-feature "{ cd $tmp/on-main; { cd $tmp/on-feature; cd $tmp/on-feature; } | true; git commit -m x; }"
-expect 2 "a comment after | still continues the pipeline"  on-main    "true | # note"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
-expect 2 "the last part of a pipeline into a group is a subshell" on-main "true | { cd $tmp/on-feature; }; git commit -m x"
-expect 2 "a loop closed with a redirect still counts as one part" on-main "while read l; do cd $tmp/on-feature; done</dev/null | cat; git commit -m x"
 expect 0 "a cd in a { } group still applies"               on-main    "{ cd $tmp/on-feature; }; git commit -m x"
 expect 0 "a cd in an if still applies"                     on-main    "if true; then cd $tmp/on-feature; fi; git commit -m x"
 expect 0 "a # inside a word is not a comment"            on-main    "echo a#b; cd $tmp/on-feature && git commit -m x"
@@ -263,6 +194,77 @@ expect 0 "a runner with -- for its command's own options runs" on-main 'uv run p
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
+
+# Parser robustness: odd inputs that once fooled the parser, kept as regression cases.
+# Review findings: a here-string or an arithmetic shift is not a heredoc, so later lines are commands.
+expect 2 "a command after a here-string is blocked"   on-main    $'grep a <<<foo\ngit commit -m x'
+expect 2 "a quoted here-string is not a heredoc"     on-main    $'cat <<< "EOF"\ngit commit -m x'
+expect 2 'a command after $((1<<2)) is blocked'     on-main    $'echo $((1<<2))\ngit commit -m x'
+expect 2 "a command after ((x<<2)) is blocked"     on-main    $'((x = 1<<2))\ngit commit -m x'
+expect 0 "a heredoc after arithmetic still works"  on-main    $'echo $((1<<2)); cat <<EOF\ngit commit -m x\nEOF'
+# Review finding on #36: nested subshells that open with (( are not arithmetic, so heredocs after them are still skipped.
+expect 2 "an apostrophe in a heredoc after ((x) ) is skipped" on-main $'((true) && true); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "a cd in a heredoc after ((x) ) is skipped"   on-main    $'((true) ); cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 "an unclosed (( does not hide a heredoc"     on-main    $'((true; cat <<EOF\ncd /tmp\nEOF\ngit commit -m x'
+expect 2 'a command substitution in $(( )) is checked' on-main    'echo $(( $(git commit -m x) ))'
+expect 2 "a (( in a comment does not hide a heredoc"   on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "arithmetic does not run past a newline"    on-main    $'true # ((\ncat <<EOF\nit\'s\nEOF\necho ))\ngit commit -m x'
+expect 2 'a continued line inside $(( )) is a shift'  on-main    $'echo $(( 1 \\\n<<2 ))\ngit commit -m x'
+# An unterminated heredoc is more likely a misread << than a body, so its text is read as commands too.
+expect 2 'a $(( )) over two lines does not hide later lines' on-main $'echo $((1\n<<2))\ngit commit -m x'
+expect 2 'a quoted ) in $(( )) does not hide later lines'  on-main $'echo $(( $(echo ")") <<2 ))\ngit commit -m x'
+expect 2 "a commit after an unterminated heredoc is blocked" on-main $'cat <<EOF\nhello\ngit commit -m x'
+expect 2 "a heredoc after an unterminated one is skipped" on-main $'echo $(( $(echo ")") <<2 )); cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "a heredoc after let x=1<<2 is skipped"          on-main $'let x=1<<2; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 'a heredoc after $[1<<2] is skipped'             on-main $'echo $[1<<2]; cat <<EOF\nit\'s\nEOF\ngit commit -m x'
+expect 2 "quoted parens do not stretch arithmetic"     on-main $'(( $(echo \'((\' >/dev/null; echo 1) )); cat <<EOF; echo "))"\nit\'s\nEOF\ngit commit -m x'
+# Review findings on #37: opens inside a case, a case after a wrapper word, and ) in a comment.
+expect 2 'a $( ) inside a case keeps the stack in step'  on-main    "(cd $tmp/on-feature; case x in x) y=\$(pwd);; esac); git commit -m x"
+expect 2 "an (x) case pattern keeps the stack in step"   on-main    "(cd $tmp/on-feature; case x in (x) true;; esac); git commit -m x"
+expect 2 "a subshell in a case arm keeps the stack"      on-main    "(cd $tmp/on-feature; case x in x) (true);; esac); git commit -m x"
+expect 2 "a case after { is still a case"                on-feature "(cd $tmp/on-main && { case x in x) true;; esac; git commit -m x; })"
+expect 2 "a case after then is still a case"             on-feature "(cd $tmp/on-main && if true; then case x in x) true;; esac; git commit -m x; fi)"
+expect 2 "a ) in a comment does not end a subshell"      on-feature "(cd $tmp/on-main # done :)"$'\n'"git commit -m x)"
+expect 2 'parens inside ${ } do not undo a cd'           on-feature "y=\${x//(/}; cd $tmp/on-main; z=\${x//)/}; git commit -m x"
+expect 2 "a case after ! is still checked"               on-feature "( cd $tmp/on-main; ! case a in b) :;; esac; git commit -m x )"
+expect 2 "a comment with ( and ) does not undo a cd"     on-feature "# step (1"$'\n'"cd $tmp/on-main"$'\n'"# done)"$'\n'"git commit -m x"
+# Second review round on #37: an unmatched ( inside a subshell, and many subshells.
+expect 2 'a ( in ${ } does not hide the outer folder'     on-main    "(cd $tmp/on-feature; echo \${x//(/}); git commit -m x"
+expect 2 "a ( in a comment does not hide the outer folder" on-main   "(cd $tmp/on-feature # see (1"$'\n'"); git commit -m x"
+many_cd=''; many_var=''; for i in $(seq 1 30); do mkdir -p "$tmp/d$i"; many_cd+="(cd $tmp/d$i); "; many_var+="(V$i=1); "; done
+start=$SECONDS
+expect 2 "30 subshells with a cd still block quickly"   on-feature "${many_cd}cd $tmp/on-main && git commit -m x"
+expect 2 "30 subshells with a variable still block"     on-main    "${many_var}git commit -m x"
+if [ $((SECONDS - start)) -le 5 ]; then echo "ok   30 subshells take under 5 s"
+else echo "FAIL 30 subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
+expect 2 "a case ) in a subshell does not let a cd leak" on-feature "cd /on-main; (case x in x) :;; esac; cd /on-feature); git commit -m x"
+deep=''; for i in $(seq 1 300); do deep+="( x$i=1; "; done; for i in $(seq 1 300); do deep+=") "; done
+start=$SECONDS
+expect 2 "300 nested subshells still block"           on-feature "${deep}; git commit -m x"
+if [ $((SECONDS - start)) -le 5 ]; then echo "ok   300 nested subshells take under 5 s"
+else echo "FAIL 300 nested subshells took $((SECONDS - start)) s"; failures=$((failures + 1)); fi
+opens=''; closes=''; for i in $(seq 1 64); do opens+="( "; closes+=") "; done
+expect 2 "an absolute cd past the cap stays unknown"   on-feature "${opens}cd $tmp/on-main; ( cd $tmp/on-feature ); git commit -m x ${closes}"
+expect 2 "a variable set past the cap does not leak"    on-feature "X=$tmp/on-main; ${opens}(X=$tmp/on-feature); cd \$X; git commit -m x ${closes}"
+# Review findings on #47: a quoted > is not a redirect, a newline after | continues the
+# pipeline, and a group or loop that is piped or sent to the background is a subshell.
+expect 2 "a quoted > before | does not hide a command"     on-main    "echo '>'| git commit -m x"
+expect 2 "a quoted > before & does not hide a command"     on-main    'echo ">"& git commit -m x'
+expect 2 "an escaped > before & does not hide a command"   on-main    'echo \>& git commit -m x'
+expect 2 "a quoted < before & does not hide a command"     on-main    "echo '<'& git commit -m x"
+expect 2 "a quoted > before & does not hide a cd"          on-feature "echo '>'& cd $tmp/on-main; git commit -m x"
+expect 2 "a newline after | continues the pipeline"        on-main    "true |"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
+expect 2 "a newline after && continues the list"           on-main    "cd $tmp/on-feature &&"$'\n'"ls & git commit -m x"
+expect 2 "a cd in a piped { } group does not leak"         on-main    "{ cd $tmp/on-feature; } | true; git commit -m x"
+expect 2 "a cd in a background loop does not leak"         on-main    "while false; do cd $tmp/on-feature; done & git commit -m x"
+expect 2 "a cd in a piped if does not leak"                on-main    "if true; then cd $tmp/on-feature; fi | cat; git commit -m x"
+expect 2 "a cd in a nested piped group does not leak"      on-main    "while true; do if true; then cd $tmp/on-feature; fi; done | cat; git commit -m x"
+expect 2 "a group after then is counted"                   on-main    "if a; then { cd $tmp/on-feature; }; fi | cat; git commit -m x"
+expect 2 "a group after time is counted"                   on-main    "time { cd $tmp/on-feature; } | true; git commit -m x"
+expect 2 "a piped group inside a group does not leak"      on-feature "{ cd $tmp/on-main; { cd $tmp/on-feature; cd $tmp/on-feature; } | true; git commit -m x; }"
+expect 2 "a comment after | still continues the pipeline"  on-main    "true | # note"$'\n'"cd $tmp/on-feature"$'\n'"git commit -m x"
+expect 2 "the last part of a pipeline into a group is a subshell" on-main "true | { cd $tmp/on-feature; }; git commit -m x"
+expect 2 "a loop closed with a redirect still counts as one part" on-main "while read l; do cd $tmp/on-feature; done</dev/null | cat; git commit -m x"
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

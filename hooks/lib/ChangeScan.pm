@@ -31,11 +31,6 @@ my %PUBLISH_VALUE = (
 my %STDIN_PATH = map { $_ => 1 } qw(- /dev/stdin /dev/fd/0 /proc/self/fd/0);
 my $MAX_UNTRACKED_BYTES = 1_000_000;                     # skip big untracked files, which are rarely text
 
-# git commit options whose value follows, so the value is not read as a pathspec.
-my %COMMIT_SHORT_VALUE = map { $_ => 1 } qw(m F C c t);
-my %COMMIT_LONG_VALUE = map { $_ => 1 } qw(--message --file --reuse-message --reedit-message --template
-    --author --date --fixup --squash --trailer --cleanup --pathspec-from-file);
-
 # Plain diff output whatever the user's git config says: no color, no external or textconv
 # drivers, paths from the repo top with fixed prefixes, and non-ASCII paths left unquoted.
 my @DIFF = ('-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative',
@@ -257,7 +252,7 @@ sub scan_commit {
         if ($arg =~ /^--file=(.*)$/s) { $message_file->($1); next }
         if ($arg =~ /^--/) {
             $all = 1 if $arg eq '--all';
-            next unless $COMMIT_LONG_VALUE{$arg};
+            next unless $BashCommand::COMMIT_LONG_VALUE{$arg};
             my $value = shift @rest;
             $message_file->($value) if $arg eq '--file';
             next;
@@ -267,7 +262,7 @@ sub scan_commit {
             while (@chars) {
                 my $c = shift @chars;
                 $all = 1 if $c eq 'a';
-                next unless $COMMIT_SHORT_VALUE{$c};
+                next unless $BashCommand::COMMIT_SHORT_VALUE{$c};
                 my $value = @chars ? join('', @chars) : shift @rest;
                 @chars = ();
                 $message_file->($value) if $c eq 'F';

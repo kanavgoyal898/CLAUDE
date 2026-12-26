@@ -20,11 +20,8 @@ my $SUBJECT = qr/^(?:$TYPES)(?:\([^()\s]+\))?!?: \S/;
 my $MAX_SUBJECT = 72;
 my $TRAILER = qr/^Co-Authored-By: Claude\b.*<noreply\@anthropic\.com>\s*$/mi;
 
-# git commit options whose value follows. Of these, -m and -F give the message; the rest
-# take one that is not the message, and some mean git writes the message itself.
-my %SHORT_VALUE = map { $_ => 1 } qw(m F C c t);
-my %LONG_VALUE = map { $_ => 1 } qw(--message --file --reuse-message --reedit-message --template
-    --author --date --fixup --squash --trailer --cleanup --pathspec-from-file);
+# Of the git commit options whose value follows, in BashCommand, -m and -F give the message;
+# the rest take one that is not the message, and some mean git writes the message itself.
 my %GIT_WRITES_MESSAGE = map { $_ => 1 } qw(C c --reuse-message --reedit-message --fixup --squash);
 # Short options whose value is optional and must be attached, so the rest of the group is it.
 my %OPTIONAL_VALUE = map { $_ => 1 } qw(u S);
@@ -61,13 +58,13 @@ sub check_commit {
         last if $arg eq '--';
         my ($opt, $value, $value_exp) = (undef, undef, $arg_exp);
         if ($arg =~ /^(--[^=]+)=(.*)$/s) { ($opt, $value) = ($1, $2) }
-        elsif ($arg =~ /^--/) { $opt = $arg; ($value, $value_exp) = $next->() if $LONG_VALUE{$arg} }
+        elsif ($arg =~ /^--/) { $opt = $arg; ($value, $value_exp) = $next->() if $BashCommand::COMMIT_LONG_VALUE{$arg} }
         elsif ($arg =~ /^-(.+)$/s) {                     # a group of short options, such as -am
             my @chars = split //, $1;
             while (@chars) {
                 my $c = shift @chars;
                 last if $OPTIONAL_VALUE{$c};             # -unormal, -S<keyid>: the rest is its value
-                next unless $SHORT_VALUE{$c};
+                next unless $BashCommand::COMMIT_SHORT_VALUE{$c};
                 $opt = $c;
                 if (@chars) { $value = join '', @chars } else { ($value, $value_exp) = $next->() }
                 last;

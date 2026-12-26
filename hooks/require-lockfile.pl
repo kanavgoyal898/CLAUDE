@@ -79,9 +79,7 @@ sub check {
 sub block {
     my ($manifest, $lock, $base_ref, $where, $how) = @_;
     my ($path, $update) = @$lock;
-    # The repo's config must not run a command through git status, so fsmonitor is off.
-    my $dirty = BashCommand::git_out($where, '-c', 'core.fsmonitor=false', '--no-optional-locks',
-                                     'status', '--porcelain', '--', $path) =~ /\S/;
+    my $dirty = PrRange::dirty($where, $path);
     print STDERR $how eq 'deletes'
         ? "Blocked by require-lockfile: this PR deletes $path, which $base_ref commits for $manifest.\n"
         : "Blocked by require-lockfile: $manifest changes what its lockfile depends on since $base_ref,\n"
@@ -119,7 +117,7 @@ sub find_locks {
 
 sub exists_at {
     my ($where, $rev, $path) = @_;
-    return length PrRange::line($where, 'rev-parse', '--verify', '--quiet', "$rev:$path");
+    return length BashCommand::git_line($where, 'rev-parse', '--verify', '--quiet', "$rev:$path");
 }
 
 sub show {

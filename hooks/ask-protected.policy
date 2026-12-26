@@ -14,7 +14,7 @@
 (?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)$  # holds a private SSH key
 ^~/\.ssh/  # holds SSH keys and host settings
 (?:^|/)\.(?:npmrc|pypirc|netrc|pgpass|vault-token|git-credentials)$  # can hold tokens or passwords
-~/\.config/gh/hosts\.yml$  # holds the GitHub CLI token
+(?:^|/)gh/hosts\.yml$  # holds the GitHub CLI token, also below XDG_CONFIG_HOME
 ~/\.docker/config\.json$  # can hold registry credentials
 (?:^|/)terraform\.tfvars(?:\.json)?$|\.auto\.tfvars(?:\.json)?$|\.tfstate(?:\.backup)?$  # can hold infrastructure secrets
 ^~/\.aws/(?:credentials|config)$  # holds cloud credentials
@@ -27,9 +27,9 @@
 ~/\.claude\.json$  # sets Claude Code's MCP servers, which run commands
 (?:^|/)\.mcp\.json$  # sets the project's MCP servers, which run commands
 ~/\.gitconfig$  # sets git's hooks path, credential helper and aliases
-~/\.config/git/config$  # sets git's hooks path, credential helper and aliases
+(?:^|/)git/config$  # sets git's hooks path, credential helper and aliases, also below XDG_CONFIG_HOME
 (?:^|/)\.husky/|(?:^|/)\.pre-commit-config\.ya?ml$  # sets the hooks git runs
 (?:^|/)\.git/modules/.*/hooks/  # changes what git runs in a submodule
 (?:^|/)\.github/actions/  # changes an action CI runs, with the repo's secrets
-(?:^|/)\.git/(?:config$|hooks/)  # changes what git runs
+(?:^|/)\.git/(?:worktrees/[^/]+/)?(?:config(?:\.worktree)?$|hooks/)  # changes what git runs
 (?:^|/)\.github/workflows/  # changes what CI runs, with the repo's secrets

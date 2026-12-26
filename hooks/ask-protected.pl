@@ -12,9 +12,9 @@ use FindBin;
 use lib "$FindBin::RealBin/lib";
 use AskPolicy;
 use Cwd qw(realpath);
-use File::Basename qw(dirname basename);
 use File::Spec;
 use JSON::PP qw(decode_json);
+use Encode qw(decode);
 
 my %TOOLS = map { $_ => 1 } qw(Edit Write MultiEdit NotebookEdit);
 use constant MAX_LINKS => 16;                  # symlinks followed for one path, so a loop ends
@@ -26,6 +26,8 @@ my $input = eval { decode_json(do { local $/; <STDIN> } // '') };
 exit 0 unless ref $input eq 'HASH' && $TOOLS{ $input->{tool_name} // '' } && ref $input->{tool_input} eq 'HASH';
 my $path = $input->{tool_input}{file_path} // $input->{tool_input}{notebook_path};
 exit 0 unless defined $path && !ref $path && length $path;
+# Work in UTF-8 bytes, as HOME and the file system do; decode only for the prompt.
+utf8::encode($path);
 my $cwd = defined $input->{cwd} && !ref $input->{cwd} ? $input->{cwd} : '/';
 my $home = length($ENV{HOME} // '') ? $ENV{HOME} : (getpwuid $<)[7];
 $path =~ s{^~(?=/|$)}{$home} if defined $home;        # ~/.ssh/x names the home folder, not ./~
@@ -37,7 +39,8 @@ AskPolicy::ask(\%o, "cannot be checked, because the policy file $policy has no r
 
 my $logical = tidy($path);
 my %seen;
-my @paths = grep { defined && !$seen{$_}++ } ($path, $logical, resolve($logical, 0));
+my $links = 0;
+my @paths = grep { defined && !$seen{$_}++ } ($path, $logical, resolve($path));
 
 # A rule that starts with ~/ matches below the home folder, and one that starts with @HOOKS@/
 # below this hook's folder, each as given and with its links resolved. A HOME that is unset
@@ -55,7 +58,7 @@ for my $rule (@rules) {
     # Case is ignored: macOS file systems fold it, so .Env names the same file as .env.
     for my $candidate (@paths) {
         for my $re (@res) {
-            AskPolicy::ask(\%o, "changes a file that $rule->{reason}", $candidate) if $candidate =~ $re;
+            AskPolicy::ask(\%o, "changes a file that $rule->{reason}", decode('UTF-8', $candidate)) if $candidate =~ $re;
         }
     }
 }
@@ -81,21 +84,27 @@ sub tidy {
     return '/' . join '/', @parts;
 }
 
-# Where the path really goes: a symlink is followed even when its target does not exist yet,
-# and a file that does not exist yet is placed under its nearest folder that does.
+# Where the path really goes, found one part at a time as the kernel does: a symlink is followed
+# where it appears, even when its target does not exist yet, so a .. after a linked folder goes
+# to the link target's parent. Once a part does not exist, the rest is joined as text.
 sub resolve {
-    my ($p, $depth) = @_;
-    return $p if $depth > MAX_LINKS || $p eq '/';
-    if (-l $p) {
-        my $target = readlink $p;
-        return $p unless defined $target;
-        $target = File::Spec->rel2abs($target, dirname($p)) unless File::Spec->file_name_is_absolute($target);
-        return resolve(tidy($target), $depth + 1);
+    my ($p) = @_;
+    my @todo = grep { length && $_ ne '.' } split m{/+}, $p;
+    my $at = '';
+    while (@todo) {
+        my $part = shift @todo;
+        if ($part eq '..') { $at =~ s{/[^/]*$}{}; next }
+        my $next = "$at/$part";
+        if (-l $next && $links++ < MAX_LINKS) {
+            my $target = readlink $next;
+            if (defined $target) {
+                $at = '' if $target =~ m{^/};
+                unshift @todo, grep { length && $_ ne '.' } split m{/+}, $target;
+                next;
+            }
+        }
+        if (!-e $next) { return tidy(join '/', $next, @todo) }
+        $at = $next;
     }
-    if (-e $p) {
-        my $real = realpath($p);
-        return defined $real ? $real : $p;
-    }
-    my $parent = resolve(dirname($p), $depth + 1);
-    return ($parent eq '/' ? '' : $parent) . '/' . basename($p);
+    return length $at ? $at : '/';
 }

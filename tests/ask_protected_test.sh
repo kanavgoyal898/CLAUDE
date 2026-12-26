@@ -109,6 +109,16 @@ else echo "FAIL a non-ASCII home folder: $out"; failures=$((failures + 1)); fi
 expect run "a terraform module file runs"        "$r/infra/main.tf"
 expect run "a workflow-free .github file runs"   "$r/.github/CODEOWNERS"
 
+# Forms found in the second review.
+mkdir -p "$home/.ssh/sub"; ln -s "$home/.ssh/sub" "$r/sshlink"
+expect ask "a linked folder then .. asks"        "$r/sshlink/../authorized_keys" Write
+expect ask "a deep new path under a link asks"   "$r/wf/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/x.yml" Write
+expect ask ".git/config.worktree asks"           "$r/.git/config.worktree" Write
+expect ask "a worktree config asks"              "$r/.git/worktrees/feat/config" Write
+expect ask "an XDG gh token file asks"           "$home/xdg/gh/hosts.yml"
+expect ask "an XDG git config asks"              "$home/xdg/git/config"
+expect run "a src/gitconfig.md runs"             "$r/src/gitconfig.md"
+
 got=0; out=$(printf 'not json' | "$hook" 2>&1) || got=$?
 if [ "$got" -eq 0 ] && [ -z "$out" ]; then echo "ok   input that is not JSON runs quietly"
 else echo "FAIL input that is not JSON: exit $got, output '$out'"; failures=$((failures + 1)); fi

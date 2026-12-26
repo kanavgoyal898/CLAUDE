@@ -469,7 +469,7 @@ scripts/check.sh
 
 ## Credits
 
-The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
+The four principles draw on [Andrej Karpathy](https://karpathy.ai/)'s observations about common LLM coding mistakes.
 
 ## License
 

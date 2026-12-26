@@ -162,5 +162,9 @@ printf '^rm\\s+(  # broken\n^make wipe  # wipes\n' > "$policy"
 expect ask "a bad rule is skipped, the rest work" 'make wipe'
 unset policy
 
+# A quote inside "$( )" starts a new quoting context, as in Claude's heredoc commit form.
+expect run "a quoted rm inside a heredoc message runs" $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi; rm -rf docs" ok\nEOF\n)"'
+expect ask "rm -rf after a heredoc message asks"      $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi" ok\nEOF\n)" && rm -rf docs'
+
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

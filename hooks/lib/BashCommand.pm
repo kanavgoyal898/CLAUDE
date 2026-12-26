@@ -224,6 +224,10 @@ sub segments {
             while ($i < $n && substr($s, $i, 1) ne '"') {
                 my $d = substr($s, $i, 1);
                 if ($d eq '\\' && $i + 1 < $n) { $word .= substr($s, $i + 1, 1); $i += 2; next }
+                # A $( ) inside the quotes is its own quoting context, so its quotes do not end
+                # the string. Kept as text, so "$(cat <<'EOF' ... EOF)" stays one word.
+                my $end = substr($s, $i, 2) eq '$(' && substr($s, $i, 3) ne '$((' ? subst_end($s, $i) : undef;
+                if (defined $end) { $word .= substr($s, $i, $end - $i); $expands = 1; $i = $end; next }
                 $expands = 1 if $d eq '$' || $d eq '`';
                 $word .= $d;
                 $i++;
@@ -296,6 +300,62 @@ sub segments {
     }
     $finish_segment->();
     return @segments;
+}
+
+# The index just past the ) that closes the $( at $i, or undef when the parser cannot find it;
+# the caller then reads the text as it did before. Inside, quotes and \ escape as in Bash, a
+# nested "..." may hold its own $( ), and a heredoc body is skipped up to its end line, so an
+# apostrophe or a ) in a commit message body does not count. A ) may follow the end line, as in
+# EOF). Known gaps: a # comment or a case pattern with an unpaired quote or ).
+sub subst_end {
+    my ($s, $i) = @_;
+    my $n = length $s;
+    my ($depth, @delims) = (1);
+    my $j = $i + 2;
+    while ($j < $n) {
+        my $c = substr($s, $j, 1);
+        if ($c eq '\\') { $j += 2; next }
+        if ($c eq "'") {
+            $j = index($s, "'", $j + 1);
+            return undef if $j < 0;
+            $j++;
+            next;
+        }
+        if ($c eq '"') {
+            $j++;
+            while ($j < $n && substr($s, $j, 1) ne '"') {
+                if (substr($s, $j, 1) eq '\\') { $j += 2; next }
+                if (substr($s, $j, 2) eq '$(' && substr($s, $j, 3) ne '$((') {
+                    $j = subst_end($s, $j);
+                    return undef unless defined $j;
+                    next;
+                }
+                $j++;
+            }
+            return undef if $j >= $n;
+            $j++;
+            next;
+        }
+        if (substr($s, $j, 3) eq '<<<') { $j += 3; next }
+        if (substr($s, $j) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
+            push @delims, $2;
+            $j += length $&;
+            next;
+        }
+        if ($c eq "\n" && @delims) {
+            $j++;
+            for my $delim (@delims) {
+                return undef unless substr($s, $j) =~ /^.*?^\t*\Q$delim\E[ \t]*(?:\n|\z|(?=\)))/ms;
+                $j += length $&;
+            }
+            @delims = ();
+            next;
+        }
+        if ($c eq '(') { $depth++ }
+        elsif ($c eq ')') { return $j + 1 if --$depth == 0 }
+        $j++;
+    }
+    return undef;
 }
 
 # The index just past the )) that closes the (( at $i, or undef when that (( is not

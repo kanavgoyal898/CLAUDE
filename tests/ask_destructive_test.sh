@@ -166,5 +166,17 @@ unset policy
 expect run "a quoted rm inside a heredoc message runs" $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi; rm -rf docs" ok\nEOF\n)"'
 expect ask "rm -rf after a heredoc message asks"      $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi" ok\nEOF\n)" && rm -rf docs'
 
+# Review findings on the quoted $( ) scan: text Bash reads differently must not hide a command.
+expect ask "rm after \$'it\\'s' in a quoted \$( ) asks"   $'echo "$(printf $\'it\\\\\'s\')" ; rm -rf docs ; echo \'a)"\''
+expect ask "rm after a # comment in a quoted \$( ) asks"  $'x="$(\n  # don\'t\n  echo hi\n)"; rm -rf docs; echo \'a)"\''
+expect ask "rm after a dashed delimiter asks"             $'git commit -m "$(cat <<\'END-MSG\'\nIt\'s done (now)\nEND-MSG\n)" && rm -rf docs && echo \'ok)"\''
+expect ask "rm after << in arithmetic asks"               $'echo "$(echo $((1<<2))\n)"; rm -rf docs; echo "\n2\n)"'
+expect ask "rm after EOF-X asks"                          $'echo "$(cat <<EOF-X\nmsg\nEOF-X\n)"; rm -rf docs; echo "\nEOF\n)"'
+expect ask "rm after a tab-indented end line asks"        $'echo "$(cat <<EOF\na\n\tEOF\nit\'s\nEOF\n)"; rm -rf docs; echo \')"\''
+expect ask "rm after \${x//(/} in a quoted \$( ) asks"    $'echo "$(echo ${x//(/})"; rm -rf docs; echo \')"\''
+expect ask "rm after a backtick in a quoted \$( ) asks"   $'echo "$(echo `echo \')`)"; rm -rf docs; echo \'a)"\''
+expect ask "rm after << in a bare (( )) asks"             $'echo "$(echo hi; ((x=1<<2))\n)"; rm -rf docs; echo "\n2\n)"'
+expect run "a body line that starts with EOF) runs"       $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nEOF) was the marker, see "docs"; rm -rf old\nEOF\n)"'
+
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

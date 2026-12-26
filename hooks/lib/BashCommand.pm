@@ -302,60 +302,53 @@ sub segments {
     return @segments;
 }
 
-# The index just past the ) that closes the $( at $i, or undef when the parser cannot find it;
-# the caller then reads the text as it did before. Inside, quotes and \ escape as in Bash, a
-# nested "..." may hold its own $( ), and a heredoc body is skipped up to its end line, so an
-# apostrophe or a ) in a commit message body does not count. A ) may follow the end line, as in
-# EOF). Known gaps: a # comment or a case pattern with an unpaired quote or ).
+# The index just past the ) that closes the $( at $i, or undef when the parser cannot be sure
+# where Bash closes it; the caller then reads the text as it did before. A wrong end that is
+# too late would hide real commands inside a word, so this reads only a small part of the
+# syntax: plain text, ( ), \ escapes, '...', "..." with its own $( ), and heredocs whose
+# delimiter is a plain word, with end lines matched exactly as Bash does (leading tabs only
+# for <<-). Anything else, such as # comments, `...`, $'...', ${...}, $(( )) or an unclear
+# <<, gives undef. Each step matches at a position, so the scan stays linear.
 sub subst_end {
     my ($s, $i) = @_;
-    my $n = length $s;
     my ($depth, @delims) = (1);
-    my $j = $i + 2;
-    while ($j < $n) {
-        my $c = substr($s, $j, 1);
-        if ($c eq '\\') { $j += 2; next }
-        if ($c eq "'") {
-            $j = index($s, "'", $j + 1);
-            return undef if $j < 0;
-            $j++;
-            next;
-        }
-        if ($c eq '"') {
-            $j++;
-            while ($j < $n && substr($s, $j, 1) ne '"') {
-                if (substr($s, $j, 1) eq '\\') { $j += 2; next }
-                if (substr($s, $j, 2) eq '$(' && substr($s, $j, 3) ne '$((') {
-                    $j = subst_end($s, $j);
-                    return undef unless defined $j;
+    pos($s) = $i + 2;
+    while (1) {
+        if ($s =~ /\G[^\\'"()<\n#`\$\{]+/gc) { next }
+        if ($s =~ /\G\\./gcs || $s =~ /\G'[^']*'/gc || $s =~ /\G<(?!<)/gc) { next }
+        if ($s =~ /\G\$(?![('{])/gc) { next }                      # $x, $?, a lone $
+        if ($s =~ /\G\$\((?!\()/gc) { $depth++; next }
+        if ($s =~ /\G"/gc) {
+            while (1) {
+                if ($s =~ /\G[^\\"\$`]+/gc || $s =~ /\G\\./gcs || $s =~ /\G\$(?![('{])/gc) { next }
+                if ($s =~ /\G\$\((?!\()/gc) {
+                    my $end = subst_end($s, pos($s) - 2);
+                    return undef unless defined $end;
+                    pos($s) = $end;
                     next;
                 }
-                $j++;
+                last;
             }
-            return undef if $j >= $n;
-            $j++;
+            return undef unless $s =~ /\G"/gc;
             next;
         }
-        if (substr($s, $j, 3) eq '<<<') { $j += 3; next }
-        if (substr($s, $j) =~ /^<<-?\s*(['"]?)([A-Za-z0-9_]+)\1/) {
-            push @delims, $2;
-            $j += length $&;
+        if ($s =~ /\G<<<[ \t]*/gc) { next }
+        if ($s =~ /\G<<(-?)[ \t]*(['"]?)([A-Za-z0-9_]+)\2(?=[\s;&|<>()]|\z)/gc) {
+            push @delims, [$3, $1 ? "\t*" : ''];
             next;
         }
-        if ($c eq "\n" && @delims) {
-            $j++;
-            for my $delim (@delims) {
-                return undef unless substr($s, $j) =~ /^.*?^\t*\Q$delim\E[ \t]*(?:\n|\z|(?=\)))/ms;
-                $j += length $&;
+        if ($s =~ /\G\n/gc) {
+            for my $d (@delims) {
+                my ($word, $tabs) = @$d;
+                return undef unless $s =~ /\G.*?^$tabs\Q$word\E(?:\n|\z)/gcms;
             }
             @delims = ();
             next;
         }
-        if ($c eq '(') { $depth++ }
-        elsif ($c eq ')') { return $j + 1 if --$depth == 0 }
-        $j++;
+        if ($s =~ /\G\((?!\()/gc) { $depth++; next }            # (( is arithmetic: not read here
+        if ($s =~ /\G\)/gc) { return pos($s) if --$depth == 0; next }
+        return undef;                                   # end of text, or syntax not read here
     }
-    return undef;
 }
 
 # The index just past the )) that closes the (( at $i, or undef when that (( is not

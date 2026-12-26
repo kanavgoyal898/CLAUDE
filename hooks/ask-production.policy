@@ -4,26 +4,32 @@
 # The regex is matched against each simple command, as its words joined by single spaces, with
 # the program's folder, assignments and wrappers (sudo, doas, env, nice, timeout, with their
 # options) removed, and git's global options removed. A space inside one quoted word does not
-# match \s. (?:\S+\s+)* before a program allows a runner such as npx or bunx.
+# match \s. (?:\S+\s+)* before a program allows a runner such as npx or bunx. After a program,
+# (?:\s-\S+(?:\s(?!-)\S+)?)* skips its options, each with an optional value, so the verb must be
+# the first other word: `kubectl -n prod apply` asks, and `kubectl logs web -c create` does not.
 # Set ASK_PRODUCTION_POLICY to the path of your own file to replace this one.
 
-^kubectl(?!.*\s--dry-run(?:=\S+)?(?:\s|$))\s(?:.*\s)?(?:apply|create|delete|replace|patch|edit|scale|autoscale|set|label|annotate|drain|cordon|uncordon|taint|expose|run|rollout\s+(?:restart|undo|pause|resume))(?:\s|$)  # changes a Kubernetes cluster
-^helm(?!.*\s--dry-run(?:=\S+)?(?:\s|$))\s(?:.*\s)?(?:install|upgrade|uninstall|delete|rollback)(?:\s|$)  # changes a release in a Kubernetes cluster
-^(?:terraform|tofu)\s(?:-chdir=\S+\s)?(?:apply|destroy|import|taint|untaint|force-unlock|state\s+(?:rm|mv|push|replace-provider))(?:\s|$)  # changes real infrastructure or its state
+^kubectl(?!.*\s--dry-run(?:=(?:client|server|true))?(?:\s|$))(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:apply|create|delete|replace|patch|edit|scale|autoscale|set|label|annotate|drain|cordon|uncordon|taint|expose|run|exec|cp|rollout\s+(?:restart|undo|pause|resume))(?:\s|$)  # changes a Kubernetes cluster or what runs in it
+^helm(?!.*\s--dry-run(?:=(?:client|server|true))?(?:\s|$))(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:install|upgrade|uninstall|delete|rollback)(?:\s|$)  # changes a release in a Kubernetes cluster
+^(?:terraform|tofu)(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:apply|destroy|import|refresh|taint|untaint|force-unlock|state\s+(?:rm|mv|push|replace-provider)|workspace\s+delete)(?:\s|$)  # changes real infrastructure or its state
 ^pulumi\s(?:.*\s)?(?:up|update|destroy|refresh|cancel|import|stack\s+rm)(?:\s|$)  # changes real infrastructure or its state
 ^(?:\S+\s+)*cdk\s+(?:deploy|destroy)(?:\s|$)  # changes real infrastructure
 ^(?:\S+\s+)*(?:serverless|sls)\s+(?:deploy|remove)(?:\s|$)  # deploys or removes a live service
 ^(?:\S+\s+)*vercel\s(?:.*\s)?(?:--prod|--production|promote|rollback|remove|rm)(?:\s|$)  # changes the production site
 ^(?:\S+\s+)*netlify\s+deploy\s(?:.*\s)?(?:--prod|-p)(?:\s|$)  # deploys to the production site
-^(?:fly|flyctl)\s+(?:deploy|destroy|scale|apps\s+destroy|secrets\s+(?:set|unset))(?:\s|$)  # changes a live app
-^(?:\S+\s+)*wrangler\s+(?:deploy|publish|delete|rollback|secret\s+put)(?:\s|$)  # changes a live worker
-^(?:\S+\s+)*firebase\s+(?:deploy|hosting:disable|functions:delete)(?:\s|$)  # changes a live project
-^gcloud\s(?:.*\s)?(?:deploy|delete|update)(?:\s|$)  # changes a live cloud resource
-^aws\s(?:.*\s)?(?:cloudformation\s+(?:deploy|delete-stack|update-stack)|ecs\s+update-service|lambda\s+update-function-\S+|s3\s+(?:rm|rb)|s3\s+sync\s(?:.*\s)?--delete|ec2\s+terminate-instances|rds\s+delete-\S+|deploy\s+create-deployment)(?:\s|$)  # changes a live cloud resource
-^git push\s(?:.*\s)?heroku(?:\s|$)  # deploys to Heroku
+^helmfile(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:apply|sync|destroy|delete)(?:\s|$)  # changes releases in a Kubernetes cluster
+^docker\s+stack\s+(?:deploy|up|rm|remove)(?:\s|$)  # changes a live Swarm stack
+^docker\s+service\s+(?:create|update|scale|rollback|rm)(?:\s|$)  # changes a live Swarm service
+^argocd\s(?:.*\s)?app\s+(?:sync|delete|rollback|set|create|terminate-op)(?:\s|$)  # changes an app Argo CD deploys
+^(?:fly|flyctl)(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:deploy|destroy|scale|apps\s+destroy|secrets\s+(?:set|unset))(?:\s|$)  # changes a live app
+^(?:\S+\s+)*wrangler(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:(?:pages|versions)\s+)?(?:deploy|publish|delete|rollback|secret\s+put)(?:\s|$)  # changes a live worker or Pages site
+^(?:\S+\s+)*firebase(?:\s-\S+(?:\s(?!-)\S+)?)*\s(?:deploy|hosting:disable|functions:delete)(?:\s|$)  # changes a live project
+^gcloud(?!\s+components\s)\s(?:.*\s)?(?:deploy|delete|update|update-\S+|set-iam-policy|add-iam-policy-binding)(?:\s|$)  # changes a live cloud resource
+^aws\s(?:.*\s)?(?:cloudformation\s+deploy|s3\s+(?:rm|rb)|s3\s+sync\s(?:.*\s)?--delete|s3\s+(?:sync|cp|mv)\s(?:.*\s)?(?!-)\S+\ss3://\S*|(?:create|delete|update|put|terminate|stop|reboot|modify|deregister|detach|revoke|authorize|run|restore)-\S+)(?:\s|$)  # changes a live cloud resource
+^git push\s(?:.*\s)?heroku\S*(?:\s|$)  # deploys to Heroku
 ^heroku\s+(?:releases:rollback|apps:destroy|pg:reset|config:set|config:unset|ps:scale)(?:\s|$)  # changes a live app
 ^eb\s+(?:deploy|terminate|swap)(?:\s|$)  # changes a live environment
 ^ansible-playbook(?!.*\s(?:--check|-C)(?:\s|$))\s  # changes the hosts in the inventory
 ^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?deploy\S*(?:\s|$)  # runs the project's deploy script
 ^make\s(?:.*\s)?deploy\S*(?:\s|$)  # runs the project's deploy target
-^gh\s+workflow\s+run\s+\S*(?i:deploy|release|prod)\S*(?:\s|$)  # starts a deploy workflow
+^gh\s+workflow\s+run\s(?:.*\s)?\S*(?i:deploy|release|prod)\S*(?:\s|$)  # starts a deploy workflow

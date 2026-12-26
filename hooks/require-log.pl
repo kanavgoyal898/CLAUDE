@@ -4,8 +4,9 @@
 # branch's commits since its base do not change it. The pr skill writes the entry; this hook
 # catches a PR opened without it. Exit 2 blocks the command and shows stderr to Claude.
 #
-# It is a backstop, not a gate: when it cannot tell the repo, the base or the branch, it lets
-# the command run, because a missing log entry is easy to add after the PR opens.
+# It is a backstop, not a gate: when it cannot tell the base or the branch, it lets the command
+# run, because a missing log entry is easy to add after the PR opens. When it cannot tell which
+# repo the command runs in, it blocks, as the other hooks do.
 use strict;
 use warnings;
 use FindBin;

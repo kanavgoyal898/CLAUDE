@@ -1,7 +1,8 @@
 package ChangeScan;
 # Shared by the hooks that check what a Bash command is about to publish. For `git commit` it
 # finds the message and the lines and files the commit adds; for `gh pr` or `gh issue`
-# create, edit, comment, review or merge it finds the text. It hands each piece to the
+# create, edit, comment, review or merge, `gh release` create, edit or upload, `gh gist`
+# create or edit, and `gh api` it finds the text and the files they publish. It hands each piece to the
 # hook's callbacks, which block by exiting 2:
 #   text => sub { my ($what, $text) = @_ }        a message, a gh text or a message file
 #   line => sub { my ($file, $n, $line) = @_ }    a line the commit adds
@@ -99,9 +100,9 @@ sub note_add {
     }
 }
 
-# gh commands that publish text: pr and issue create, edit, comment, review and merge;
-# release create and edit; and api, which can send any field, as the merge skill does to
-# edit a PR body.
+# gh commands that publish text: pr and issue create, edit, comment, review and merge; release
+# create, edit and upload; gist create and edit; and api, which can send any field, as the merge
+# skill does to edit a PR body.
 sub is_gh_text {
     my (@w) = @_;
     return 1 if $w[1] eq 'api';

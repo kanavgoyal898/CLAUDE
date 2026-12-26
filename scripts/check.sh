@@ -4,7 +4,9 @@
 # paragraph and the required sections in order, every
 # skill folder in skills/ has a one-word name and a SKILL.md with a matching name, a
 # description and one line that says whether agents may run it, every hook in hooks/ has a verb-object name and a test file,
-# and no permission rule in the README mixes * with a trailing :*.
+# no permission rule in the README mixes * with a trailing :*, a method skill's files have no
+# git, gh or ask-the-user step, templates/LESSONS.md has its sections and this repo has no
+# LESSONS.md of its own, and every rule in hooks/*.policy compiles.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -138,6 +138,8 @@ ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
 
 If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
 
+`scripts/install.sh` does all of the install at once: it links `CLAUDE.md`, the agents and each skill, and merges the hooks and ask rules from `scripts/install-settings.json` into `~/.claude/settings.json`. It is a dry run by default and prints each change; run it with `--apply` to make them. A real file or folder in the way, and `settings.json` itself, are backed up first, and a second run changes nothing. It also removes hooks that point to a script of this clone that no longer exists, such as one under an old name, and leaves the opt-in hooks to you. `settings.json` is written back with its keys sorted. `scripts/uninstall.sh` takes away only what install added, with the same dry run and `--apply`. Both need only `sh` and Perl.
+
 ## Subagents
 
 `agents/` holds 16 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.

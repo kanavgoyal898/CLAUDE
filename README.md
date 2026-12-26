@@ -44,51 +44,9 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `gate-quality.pl` | Before `gh pr create` (opt-in) | Runs the repo's own check command, set with `git config claude.qualityGate`, and blocks the PR if it fails |
 | `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm`, `lib/PrRange.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, the policy reading and ask decision for the three ask hooks, and the base and branch of a PR for the require hooks |
 
-### Skill list
+### Skill and agent lists
 
-| Skill | What it does |
-| --- | --- |
-| `architecture` | Designs a change before code: map, requirements, two or three options with tradeoffs, Mermaid diagrams, a small-PR split with checks, and a decision record. Agents may use it |
-| `autopilot` | Works through an agreed backlog unattended: one PR per item through pr and merge, releases the backlog names, and a handoff to a fresh session before the context runs low. scripts/autopilot.sh relaunches it |
-| `bootstrap` | Sets up a new repo, or adds missing standard files to an existing one, from `templates/`: copies without overwriting, fills in the facts, then a private HTTPS remote, squash-only merges and branch protection, each after you approve |
-| `contribute` | Contributes to a repo you do not own the maintainers' way: their rules and AI policy, the issue first, a fork, their style and checks, their PR template, and nothing public until you approve |
-| `debug` | Finds and fixes a bug's root cause: reproduce, failing test, narrow down by experiment, smallest fix, then search for the same mistake. Agents may use it |
-| `deploy` | Deploys one green commit after you approve a plan with the exact commands, health checks, rollback step and its trigger, then watches the signals and rolls back on them |
-| `documentation` | Writes or fixes docs that match the code: one reader, the right kind of doc, every command and default verified against the code, plain words, and a drift check. Agents may use it |
-| `handoff` | Writes `HANDOFF.md` when you stop or context runs low, and keeps it out of git. `offer-handoff.pl` makes the next session pick it up |
-| `incident` | Handles a live incident: confirm and size it, keep a timeline, mitigate first with approval for production steps, find the root cause, confirm recovery and write a blameless postmortem. Agents may use it |
-| `merge` | Merges a PR when you say "merge": `/code-review`, `/security-review` when needed, green CI on the final commit, stacked PRs retargeted, then a squash merge and branch cleanup |
-| `onboard` | Learns a codebase and leaves a map: what it does, how to build, test and run it, its structure and data flow, conventions, traps, and where common changes go. Agents may use it |
-| `performance` | Makes code faster or lighter with numbers that beat the noise: agreed metric, repeatable benchmark, profile, one change at a time, alternating A/B runs. Agents may use it |
-| `pr` | Opens a PR your way: checks the branch and the full check, updates `TASKS.md`, `LOG.md`, `CHANGELOG.md` and the docs, writes the title and body from real results, then pushes, confirms the PR number and watches CI. `require-log.pl` backs it up |
-| `refactor` | Changes structure without changing behavior: a checkable goal, tests that pin today's behavior, small safe moves that each stay green, and the same tests passing before and after. Agents may use it |
-| `release` | Cuts a release when you ask: works out the SemVer version from the commits since the last tag, waits for your approval, runs the repo's release tool, then installs the published release and checks that it runs |
-| `retro` | Runs a retrospective: gathers PRs, review findings, hook blocks and corrections, gets proposals from software-intern, goes through them with you, and records only what you accept |
-| `scope` | Turns a goal into agreed scope by asking you: problem, in and out, runnable acceptance checks, and a ranked PR split with an owner each, added to `TASKS.md`. Answers "What's next?". Replaced the `product-manager` agent |
-| `security` | Threat model, then a check of every trust boundary: input, output escaping, auth, secrets, crypto, dependencies and CI, each finding proven by an input. Agents may use it |
-| `triage` | Sorts issues, bug reports, alerts and others' PRs into a ranked queue: duplicates, reproduction, severity and labels, reply drafts, and nothing posted until you approve |
-| `upgrade` | Upgrades one dependency per PR: picks it with security fixes first, reads its changelog, checks the new release comes from the same source, changes the pin and the lockfile only for it, adapts code with tests, and compares the full check with a baseline |
-
-### Agent list
-
-| Agent | What it does |
-| --- | --- |
-| `software-architect` | Designs changes that span packages or alter an API, protocol or data model; writes decision records |
-| `product-designer` | Designs user flows, screens, states, wording and accessibility, and writes specs to build from |
-| `frontend-engineer` | Builds and fixes UI, with accessibility and real-browser checks |
-| `backend-engineer` | Builds and fixes APIs, business logic, jobs, integrations, CLIs and MCP servers |
-| `database-engineer` | Designs schemas, migrations, indexes and queries |
-| `ai-ml-engineer` | Builds features on language models and ML, and proves them with evals |
-| `infrastructure-engineer` | Builds and fixes CI, GitHub Actions, containers, infrastructure as code and deploys |
-| `site-reliability-engineer` | Handles incidents, observability, service levels, capacity and profiling of running services |
-| `research-scientist` | Answers open questions with sources and measured experiments |
-| `qa-engineer` | Writes failing tests for bugs, plans tests, and checks features end to end |
-| `code-reviewer` | Reviews a diff or PR and reports verified findings, worst first. Cannot edit |
-| `security-engineer` | Finds security flaws in a change or design. Cannot edit |
-| `adversarial-security-engineer` | Proves which weaknesses can be exploited, with working proofs of concept against local code and fakes only. Reports, does not fix |
-| `maintenance-engineer` | Audits a whole repo for dead code, unused dependencies, duplication, stale files and docs drift, and reports a ranked cleanup plan. Cannot edit |
-| `documentation-engineer` | Writes and checks comments, docstrings, READMEs, guides and API, config and architecture docs against the code, and finds drift. Changes docs only, never code behavior |
-| `software-intern` | Proposes lessons and rule changes from finished work, each with evidence. Never writes rules. Cannot edit |
+The 20 skills are in [Skill list](#skill-list) and the 16 agents in [Agent list](#agent-list).
 
 ### Template list
 
@@ -109,7 +67,7 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | Section | What it covers |
 | --- | --- |
 | 1-4. Principles | Think before coding, simplicity first, surgical changes, goal-driven execution |
-| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/`. How to brief agents, a rule that the main session picks the model and effort for each spawn (frontmatter leaves them unset), and a routing table from task to skill and agents |
+| Claude Code skills and agents | Use relevant Anthropic capabilities that are available in the session, the split between hooks, skills and agents, the skills in `skills/`, and hand role-specific work to the subagents in `agents/`. Never work around a hook block. How to brief agents, worktrees for agents that edit in parallel, re-running one command an agent says passed, a rule that the main session picks the model and effort for each spawn (frontmatter leaves them unset), and a routing table from task to skill and agents |
 | Workflows | New feature, bug fix, performance, code review, questions and explanations, diagrams, each step with its owner |
 | Git and GitHub | Repo setup, branches, conventional commits, PR format, review-then-squash-merge, releases |
 | Ask me first | Actions that need explicit approval |
@@ -174,6 +132,8 @@ changes them. If a step fails, stop and show me the error.
 
 `agents/` holds 16 Claude Code subagents, one file each. The main session hands them work. Each one runs in its own context and returns a report. They follow `CLAUDE.md` like the main session does.
 
+### Agent list
+
 | Agent | Use it for |
 | --- | --- |
 | `software-architect` | Designs that span packages or change an API, protocol or data model; decision records |
@@ -186,12 +146,12 @@ changes them. If a step fails, stop and show me the error.
 | `site-reliability-engineer` | Incidents, logs, metrics, traces and alerts, service levels, capacity, profiling |
 | `research-scientist` | Prior art, comparisons, experiments, analysis |
 | `qa-engineer` | Failing tests for bugs, test plans, end-to-end checks |
-| `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan |
-| `security-engineer` | Security review of a change or threat model of a design |
-| `adversarial-security-engineer` | Proofs of concept that show which weaknesses can be exploited, in the scratchpad, against local code and fakes only |
-| `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. It does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
+| `code-reviewer` | Independent review of a diff or PR, or a challenge to a plan. Cannot edit |
+| `security-engineer` | Security review of a change or threat model of a design. Cannot edit |
+| `adversarial-security-engineer` | Proofs of concept that show which weaknesses can be exploited, in the scratchpad, against local code and fakes only. Reports, does not fix |
+| `maintenance-engineer` | Repo-wide cleanup audit: dead code, unused dependencies and config, duplication, stale files and docs drift, verified and ranked as small PRs. Cannot edit. It does the sweep in its own context; `code-reviewer` covers one diff and `/simplify` cleans one diff |
 | `documentation-engineer` | Docs written and checked against the code: comments that explain why, docstrings, READMEs, guides, API and config references, architecture docs, and drift checks. It edits docs, comments and docstrings only; an engineer still updates the docs their own change makes wrong |
-| `software-intern` | Lessons and rule changes proposed from review findings, hook blocks, failed approaches and user corrections, each with evidence and a status. It never writes rules; the main session asks you, then makes each accepted change as its own PR |
+| `software-intern` | Lessons and rule changes proposed from review findings, hook blocks, failed approaches and user corrections, each with evidence and a status. Cannot edit, and never writes rules; the main session asks you, then makes each accepted change as its own PR |
 
 Rules that all of them share:
 
@@ -241,6 +201,8 @@ This repo shapes Claude Code in five ways. Each piece of guidance or work goes t
 | Agent, in `agents/` | Work done in isolation that returns a report: building, testing, reviewing, researching | Its own context, independent judgment and tool limits, such as reviewers that cannot edit |
 
 If it must always be true, it is a rule; if it is an order of steps across owners, it is a workflow. If a script can check it, it is a hook, or a permission rule when matching the command text is enough. If it needs the user or a sequence of git and `gh` steps, it is a skill. If it needs its own context or an independent view, it is an agent. A hook backs up a rule that a skill or `CLAUDE.md` states; it never replaces the procedure. A skill may hand work to an agent. Each skill says in one line who may run it. A procedure skill, with a git, `gh` or ask-the-user step, says "Main session only." and tells a subagent that loads it to stop and report. A method skill, with none of those steps, says "Agents may use this skill.", and agents load it like any skill in `~/.claude/skills`. `scripts/check.sh` fails if a skill has no such line, or has both, or if any file in a method skill's folder has a step that only the main session takes: a `git` command that changes history, branches or a remote (`commit`, `push`, `tag`, `merge`, `rebase`, `reset`, `checkout`, `switch`, `branch`, `cherry-pick`, `revert`, `stash`), a `gh` command, or asking the user. A line that forbids the step, such as "Never git push", does not count.
+
+### Skill list
 
 | Skill | Does |
 | --- | --- |
@@ -479,14 +441,6 @@ The rules match the command as text, and the text must start with the words befo
 - Update an existing line before adding a new one.
 - Put rules that apply to only one project in that repo's `AGENTS.md`, not here.
 
-## Credits
-
-The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
-
-## License
-
-MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream MIT terms, and their authors keep the copyright in them; see Credits.
-
 ## Autopilot
 
 `scripts/autopilot.sh` runs the `autopilot` skill across sessions. Each session is a fresh `claude -p` with `--permission-mode auto` and `CLAUDE_AUTOPILOT=1`. It takes the next items from `HANDOFF.md`, merges its own PRs through the `merge` skill, hands off, and ends; then the loop starts the next one. A new session replaces auto-compaction: the skill hands off every two or three PRs, and `restore-context.pl` tells a compacted autopilot session to hand off and end.
@@ -510,3 +464,11 @@ CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull reques
 for t in tests/*_test.sh; do "$t" || break; done
 scripts/check.sh
 ```
+
+## Credits
+
+The four principles are adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (licensed MIT per its README), which draws on Andrej Karpathy's observations about common LLM coding mistakes.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The adapted principles remain under their upstream MIT terms, and their authors keep the copyright in them; see Credits.

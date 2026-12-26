@@ -12,9 +12,9 @@
 # plugin you switch on stays on, and one you uninstall is not installed again.
 use strict;
 use warnings;
-use Cwd qw(abs_path);
 use File::Basename qw(dirname);
-use File::Path qw(make_path);
+use File::Copy qw(copy);
+use File::Path qw(make_path remove_tree);
 use FindBin qw($RealBin);
 use JSON::PP;
 use lib "$RealBin/lib";
@@ -31,6 +31,9 @@ for (@ARGV) {
 }
 die "HOME is not set.\n" unless length($ENV{HOME} // '');
 my $state_file = config_dir() . '/claude-plugins-state.json';   # { id => "installing" or "done" }
+# macOS keeps background jobs out of Desktop, Documents and Downloads, where a clone may be, so
+# the weekly job runs its own copy of this script.
+my $job_dir    = config_dir() . "/plugins-job";
 my $plist      = "$ENV{HOME}/Library/LaunchAgents/$LABEL.plist";
 my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
 my (@failed, @new, @still_on);
@@ -188,7 +191,13 @@ sub schedule {
     $env{CLAUDE_CONFIG_DIR} = $ENV{CLAUDE_CONFIG_DIR} if $ENV{CLAUDE_CONFIG_DIR};
     my $env  = join '', map { "<key>$_</key>" . string($env{$_}) } sort keys %env;
     my $when = join '', map { "<key>$_</key><integer>$WEEKLY{$_}</integer>" } sort keys %WEEKLY;
-    my $args = join '', map { string($_) } '/usr/bin/perl', abs_path($0), qw(--apply --notify);
+    for my $file (qw(plugins.pl lib/AnthropicPlugins.pm)) {
+        make_path(dirname("$job_dir/$file"));
+        next if "$RealBin/$file" eq "$job_dir/$file";
+        copy("$RealBin/$file", "$job_dir/$file") or die "Cannot write $job_dir/$file: $!\n";
+    }
+    chmod 0755, "$job_dir/plugins.pl";
+    my $args = join '', map { string($_) } '/usr/bin/perl', "$job_dir/plugins.pl", qw(--apply --notify);
     make_path(dirname($log));
     write_file($plist, <<"XML");
 <?xml version="1.0" encoding="UTF-8"?>
@@ -218,5 +227,6 @@ sub string {
 sub unschedule {
     capture(1, 'launchctl', 'bootout', "gui/$</$LABEL");
     unlink $plist or die "Cannot remove $plist: $!\n" if -e $plist;
+    remove_tree($job_dir);
     print "The weekly job is removed.\n";
 }

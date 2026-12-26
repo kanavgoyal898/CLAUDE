@@ -143,7 +143,7 @@ scripts/plugins.pl --unschedule   # stop
 - **Switched off at first:** plugins can run hooks and connect to outside services, so a new one is installed switched off. Turn one on with `claude plugin enable <plugin>@<catalog>`. So are the plugins it depends on. If one cannot be switched off, the script removes it again and tells you. After that its state is yours: one you turn on stays on, and one you uninstall is not installed again. It keeps track in `~/.claude/claude-plugins-state.json`.
 - **Turn these on for the routing table:** `CLAUDE.md` sends work to agents, and agents exist only while their plugin is on: `feature-dev`, `pr-review-toolkit` and `code-simplifier`, each `@claude-plugins-official`.
 - **Used while off:** the `catalog` skill reads a switched-off plugin's skills when a task needs one, so sessions stay small.
-- **The weekly job:** it shows a notification when it installs something or fails, and logs to `~/Library/Logs/claude-plugins.log`. A Mac that was asleep runs it on waking. It runs the script from this clone, so run `--schedule` again if you move the clone, and `--unschedule` before you delete it.
+- **The weekly job:** it shows a notification when it installs something or fails, and logs to `~/Library/Logs/claude-plugins.log`. A Mac that was asleep runs it on waking. It runs a copy of the script in `~/.claude/plugins-job`, because macOS keeps background jobs out of Desktop, Documents and Downloads, where a clone may be. Run `--schedule` again after a pull that changes the script, and `--unschedule` to remove the job and the copy.
 - **Updates run new code:** an update to a plugin that is on takes effect in your next session without a review. That is the cost of staying current.
 
 ## Subagents

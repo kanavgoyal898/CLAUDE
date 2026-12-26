@@ -171,6 +171,9 @@ if [ "$(uname)" = Darwin ]; then
   check "--schedule writes a valid job"         '[ "$got" -eq 0 ] && plutil -lint -s "$plist"'
   check "the job is weekly"                     'plutil -extract StartCalendarInterval.Weekday raw "$plist" > /dev/null'
   check "the job applies and notifies"          '[ "$(plutil -extract ProgramArguments json -o - "$plist" | grep -c -- "--apply.*--notify")" = 1 ]'
+  job="$(plutil -extract ProgramArguments.1 raw "$plist")"
+  check "the job runs a copy outside the clone" '[ "$job" = "$HOME/.claude/plugins-job/plugins.pl" ]'
+  check "the copy works on its own"             '[ "$("$job" 2>/dev/null)" = "Nothing new." ]'
   check "the job can find claude"               'plutil -extract EnvironmentVariables.PATH raw "$plist" | grep -q "$tmp/bin"'
   check "the default job sets no config folder"    '! grep -q CLAUDE_CONFIG_DIR "$plist"'
   check "the job is loaded"                     'grep -q "^launchctl bootstrap gui/" "$CALLS"'
@@ -179,7 +182,7 @@ if [ "$(uname)" = Darwin ]; then
   mkdir -p "$tmp/a&b"; CLAUDE_CONFIG_DIR="$tmp/a&b" run --schedule
   check "a custom config folder reaches the job" '[ "$(plutil -extract EnvironmentVariables.CLAUDE_CONFIG_DIR raw "$plist")" = "$tmp/a&b" ]'
   run --unschedule
-  check "--unschedule removes the job"          '[ "$got" -eq 0 ] && [ ! -e "$plist" ] && grep -q "^launchctl bootout" "$CALLS"'
+  check "--unschedule removes the job"          '[ "$got" -eq 0 ] && [ ! -e "$plist" ] && [ ! -e "$HOME/.claude/plugins-job" ] && grep -q "^launchctl bootout" "$CALLS"'
 else
   run --schedule
   check "--schedule says it needs macOS"        '[ "$got" -ne 0 ] && printf "%s" "$out" | grep -q "macOS"'

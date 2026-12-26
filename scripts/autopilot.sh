@@ -10,7 +10,8 @@
 #
 # Settings, from the environment:
 #   AUTOPILOT_MAX_RUNS          sessions to start at most (default 20)
-#   AUTOPILOT_SESSION_SECONDS   seconds one session may run before it is stopped (default 7200)
+#   AUTOPILOT_SESSION_SECONDS   seconds one session may run before it is stopped (default 7200,
+#                               at most 604800, seven days)
 #   AUTOPILOT_MAX_TURNS         passed to claude as --max-turns when set
 #   AUTOPILOT_MAX_BUDGET_USD    passed to claude as --max-budget-usd when set: a spend cap per
 #                               session, from Claude Code's own estimate
@@ -23,6 +24,7 @@ MAX_RUNS=${AUTOPILOT_MAX_RUNS:-20}
 SESSION_SECONDS=${AUTOPILOT_SESSION_SECONDS:-7200}
 MAX_TURNS=${AUTOPILOT_MAX_TURNS:-}
 MAX_BUDGET=${AUTOPILOT_MAX_BUDGET_USD:-}
+MAX_SESSION_SECONDS=604800                              # 7 days; Perl's alarm wraps at 2^32
 GRACE_SECONDS=10                                        # after TERM, before KILL
 MAX_IDLE_RUNS=2
 MODE=${AUTOPILOT_PERMISSION_MODE:-auto}
@@ -39,8 +41,8 @@ if ! [[ $MAX_RUNS =~ ^[1-9][0-9]*$ ]]; then
   exit 1
 fi
 
-if ! [[ $SESSION_SECONDS =~ ^[1-9][0-9]*$ ]]; then
-  echo "autopilot: AUTOPILOT_SESSION_SECONDS must be a whole number of seconds, not '$SESSION_SECONDS'." >&2
+if ! [[ $SESSION_SECONDS =~ ^[1-9][0-9]{0,5}$ ]] || [ "$SESSION_SECONDS" -gt "$MAX_SESSION_SECONDS" ]; then
+  echo "autopilot: AUTOPILOT_SESSION_SECONDS must be a whole number of seconds, at most $MAX_SESSION_SECONDS, not '$SESSION_SECONDS'." >&2
   exit 1
 fi
 if [ -n "$MAX_TURNS" ] && ! [[ $MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
@@ -87,10 +89,10 @@ has_handoff() {
 
 # Run a command in its own process group, and stop the whole group after SESSION_SECONDS: TERM,
 # then KILL after GRACE_SECONDS. The same pattern as gate-quality.pl's run, not timeout(1), which
-# macOS lacks. Jobs the session left behind are stopped too. Exit 124 means the limit was hit;
-# a Ctrl-C or TERM to this script stops the group as well.
+# macOS lacks. Jobs the session left behind are stopped too. Exit 124 means the limit was hit.
+# It execs, so call it in a subshell: then a TERM to that pid reaches the wrapper.
 run_limited() {
-  perl -MPOSIX=setsid,:sys_wait_h -e '
+  exec perl -MPOSIX=setsid,:sys_wait_h -e '
     my ($limit, $grace) = splice @ARGV, 0, 2;
     my $pid = fork;
     die "autopilot: cannot start the session: $!\n" unless defined $pid;
@@ -110,6 +112,29 @@ run_limited() {
     kill "KILL", -$pid;
     exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
   ' "$SESSION_SECONDS" "$GRACE_SECONDS" "$@"
+}
+
+# A Ctrl-C, TERM or HUP to this script stops the running session, then the loop. The session
+# runs in the background so that wait returns at once and this trap runs.
+session_pid=
+stop_session() {
+  [ -n "$session_pid" ] || return 0
+  kill -TERM "$session_pid" 2>/dev/null || true
+  wait "$session_pid" 2>/dev/null || true
+  session_pid=
+}
+trap 'stop_session; echo "autopilot: stopped by a signal; the session was stopped too." >&2; exit 2' INT TERM HUP
+
+# A session stopped in the middle of a git command can leave a lock or a half-done merge or
+# rebase behind, and every later session would fail on it. Stop and say so instead.
+check_git_state() {
+  local left
+  for left in index.lock MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD; do
+    if [ -e "$gitdir/$left" ]; then
+      echo "autopilot: $gitdir/$left was left behind; finish or abort that git operation, then run again."
+      exit 2
+    fi
+  done
 }
 
 # Stop when a session said only the user's decisions are left.
@@ -139,12 +164,16 @@ for ((run = 1; run <= MAX_RUNS; run++)); do
   echo "autopilot: session $run of $MAX_RUNS, log in $log"
   rc=0
   (cd "$root" && CLAUDE_AUTOPILOT=1 run_limited "$CLAUDE_BIN" -p "$PROMPT" --permission-mode "$MODE" \
-    ${limits[@]+"${limits[@]}"} < /dev/null > "$log" 2>&1) || rc=$?
+    ${limits[@]+"${limits[@]}"} < /dev/null > "$log" 2>&1) &
+  session_pid=$!
+  wait "$session_pid" || rc=$?
+  session_pid=
   if [ "$rc" -eq 124 ]; then
     echo "autopilot: session $run ran past $SESSION_SECONDS seconds and was stopped; see $log"
   elif [ "$rc" -ne 0 ]; then
     echo "autopilot: session $run exited with $rc; see $log"
   fi
+  check_git_state
   check_waiting
   if [ "$(state)" = "$before" ]; then
     idle=$((idle + 1))

@@ -35,6 +35,8 @@ quote=$(repo 'q"uote'); printf '# Handoff\n' > "$quote/HANDOFF.md"
 # macOS file systems ignore case, so a committed Handoff.md also answers to HANDOFF.md.
 cased=$(repo cased); printf '# Handoff\n' > "$cased/Handoff.md"; git -C "$cased" add Handoff.md
 # APFS also folds non-ASCII letters: the ff ligature U+FB00 answers to "FF", which git's icase does not.
+# Git prints a non-ASCII path as UTF-8 bytes; the context must name the same path.
+accent=$(repo "proj$(printf '\303\251')"); printf '# Handoff\n' > "$accent/HANDOFF.md"
 ligature=$(repo ligature); printf '# Handoff\n' > "$ligature/HANDO$(printf '\357\254\200').md"; git -C "$ligature" add -A
 
 expect context "a new session sees the handoff"         "$(start startup "$with")"
@@ -45,6 +47,7 @@ expect context "a subfolder finds the repo root file"   "$(start startup "$with/
 expect context "a resumed session sees it"              "$(start resume "$with")"
 expect context "a cleared session sees it"              "$(start clear "$with")"
 # After compaction the same session goes on, and may be the one that just wrote the file.
+expect context "a non-ASCII repo path stays real"       "$(start startup "$accent")" "proj$(printf '\303\251')/HANDOFF.md"
 expect silent  "compaction does not resume it"          "$(start compact "$with")"
 expect silent  "no handoff file, no output"             "$(start startup "$without")"
 # A committed HANDOFF.md came with the repo, not from a session, so its text is not trusted.

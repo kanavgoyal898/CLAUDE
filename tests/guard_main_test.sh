@@ -223,6 +223,15 @@ expect 2 "a here-string to sh that commits is blocked"   on-main    "sh <<< 'git
 expect 2 "echo piped to bash that commits is blocked"    on-main    "echo 'git commit -m x' | bash"
 expect 0 "bash running a script file runs"               on-main    'bash scripts/check.sh'
 
+# Review round 2 on the nested-shell change.
+expect 2 "20 nested eval \$( ) levels are read fast"      on-main    'eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(git commit -m x)")")")")")")")")")")")")")")")")")")")"'
+expect 2 "70 evals deep is blocked, not skipped"         on-main    'eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval git commit -m x'
+expect 2 "a heredoc to bash with a spaced redirect is blocked" on-main $'bash > out.log <<\'EOF\'\ngit commit -m x\nEOF'
+expect 2 "cat of a heredoc piped to bash is blocked"     on-main    $'cat <<\'EOF\' | bash\ngit commit -m x\nEOF'
+expect 2 "printf with a format piped to bash is blocked" on-main    "printf '%s\\n' 'git commit -m x' | bash"
+expect 2 "echo -n piped to sh is blocked"                on-main    "echo -n 'git commit -m x' | sh"
+expect 2 "cd - after an eval goes where bash goes"       not-a-repo "eval \"cd $tmp/on-main; cd $tmp/on-feature\"; cd -; git commit -m x"
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

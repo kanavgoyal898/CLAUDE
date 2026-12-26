@@ -21,12 +21,6 @@ for my $cmd (BashCommand::commands($command, $cwd)) {
 }
 exit 0;
 
-sub first_line {
-    my ($where, @args) = @_;
-    my ($line) = split /\n/, BashCommand::git_out($where, @args);
-    return $line // '';
-}
-
 sub check_git {
     my ($cmd) = @_;
     my $git = BashCommand::git_parts($cmd);
@@ -39,7 +33,7 @@ sub check_git {
     my @where = @{ $git->{where} };
     return unless @where;                                # not a repo: git itself will fail
     my $name = $git->{name};
-    my $branch = first_line(\@where, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+    my $branch = BashCommand::git_line(\@where, 'symbolic-ref', '--quiet', '--short', 'HEAD');
 
     if ($sub eq 'commit') {
         block("git commit", $branch, $name) if $PROTECTED{$branch};
@@ -58,7 +52,7 @@ sub check_git {
     my (undef, @refspecs) = @positional;                 # the first one is the remote
     if (!@refspecs) {
         # Where a bare push goes depends on push.default and the upstream, so ask git.
-        my $target = first_line(\@where, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}');
+        my $target = BashCommand::git_line(\@where, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}');
         $target =~ s{^[^/]+/}{} if length $target;         # origin/main -> main
         $target = $branch unless length $target;
         block("git push", $target, $name) if $PROTECTED{$target} || $PROTECTED{$branch};

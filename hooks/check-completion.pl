@@ -24,8 +24,8 @@ exit 0 unless ref $input eq 'HASH';
 exit 0 if $input->{stop_hook_active};
 my $cwd = $input->{cwd};
 exit 0 unless defined $cwd && !ref $cwd && -d $cwd;
-my $top = (split /\n/, BashCommand::git_out(['-C', $cwd], 'rev-parse', '--show-toplevel'))[0];
-exit 0 unless defined $top && length $top;
+my $top = BashCommand::git_line(['-C', $cwd], 'rev-parse', '--show-toplevel');
+exit 0 unless length $top;
 my @where = ('-C', $top);
 
 # git status runs the repo's fsmonitor and its clean and process filters; turn each one off,

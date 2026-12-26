@@ -27,13 +27,11 @@ sub check {
     my $pr = PrRange::range($cmd, 'require-log', $LOG) or return;
     my ($where, $head, $base_ref, $fork) = @$pr{qw(where head base_ref fork)};
     # A repo without a LOG.md at the PR's head has no log rule to back up.
-    return unless length PrRange::line($where, 'rev-parse', '--verify', '--quiet', "$head:$LOG");
+    return unless length BashCommand::git_line($where, 'rev-parse', '--verify', '--quiet', "$head:$LOG");
     my $changed = BashCommand::git_out($where, 'diff', '--name-only', $fork, $head, '--', $LOG);
     return if $changed =~ /\S/;
 
-    # The repo's config must not run a command through git status, so fsmonitor is off.
-    my $dirty = BashCommand::git_out($where, '-c', 'core.fsmonitor=false', '--no-optional-locks',
-                                     'status', '--porcelain', '--', $LOG) =~ /\S/;
+    my $dirty = PrRange::dirty($where, $LOG);
     print STDERR "Blocked by require-log: this PR does not change $LOG since $base_ref.\n",
         "Your rules say each PR a session opens adds a dated $LOG entry: what was done, what was\n",
         "learned, what failed. Use the pr skill, or add a dated entry at the end of LOG.md,\n",

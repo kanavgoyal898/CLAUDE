@@ -167,16 +167,12 @@ expect 0 "binary file is skipped"               binary_file
 expect 0 "empty file passes"                    empty_file
 expect 0 "latin-1 file passes"                  latin1_file
 expect 0 "file name with quote passes"          quote_name
-expect 1 "file name with dollar is checked"     dollar_emoji     "c\$d.txt:1: contains an emoji"
 expect 1 "emoji reports its line number"        two_emoji_lines  "a.md:3: contains an emoji"
 expect 1 "every emoji line is reported"         two_emoji_lines  "a.md:4: contains an emoji"
 expect 1 "utf-16 file is checked"               utf16_emoji      "u.txt:1: contains an emoji"
-expect 1 "utf-32 file is checked"               utf32_emoji      "u.txt:1: contains an emoji"
-expect 0 "binary file with a utf-16 mark is skipped" bom_binary
 expect 0 "symlink passes"                       symlink_file
 expect 0 "dangling symlink passes"              dangling_symlink
 expect 0 "submodule passes"                     submodule
-expect 1 "missing tracked file fails"           missing_file     "gone.md: tracked but missing"
 expect 0 "valid agent file passes"              agent_ok
 expect 1 "agent name must match file name"      agent_wrong_name "agents/qa-engineer.md: name 'qa' does not match the file name"
 expect 1 "agent without description fails"      agent_no_desc    "agents/qa-engineer.md: missing description"
@@ -224,7 +220,6 @@ expect 1 "lessons sections out of order fail"  lessons_order    "templates/LESSO
 expect 1 "a lessons section missing fails"     lessons_no_anti  "templates/LESSONS.md: needs the sections"
 expect 1 "a template with no sections still reports" lessons_bare "templates/LESSONS.md: needs the sections"
 expect 1 "later checks run after a bare template" lessons_bare  "hooks/bad.pl"
-expect 0 "a template with CRLF line ends passes" lessons_crlf
 expect 1 "a LESSONS.md at the repo root fails" lessons_at_root  "LESSONS.md: this repo keeps no LESSONS.md"
 expect 0 "a verb-object hook with a test passes" hook_ok
 expect 1 "a one-word hook name fails"           hook_one_word    "hooks/emoji.pl: name must be a verb and an object"
@@ -251,6 +246,13 @@ else
   failures=$((saved + 1)); echo "FAIL harness did not report a failed setup, or wrote to $(pwd)"
   rm -f "$sentinel"
 fi
+
+# Parser robustness: odd inputs that once fooled the parser, kept as regression cases.
+expect 1 "file name with dollar is checked"     dollar_emoji     "c\$d.txt:1: contains an emoji"
+expect 1 "utf-32 file is checked"               utf32_emoji      "u.txt:1: contains an emoji"
+expect 0 "binary file with a utf-16 mark is skipped" bom_binary
+expect 1 "missing tracked file fails"           missing_file     "gone.md: tracked but missing"
+expect 0 "a template with CRLF line ends passes" lessons_crlf
 
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

@@ -30,14 +30,9 @@ my ($command, $cwd) = BashCommand::read_input() or exit 0;
 my %done;
 for my $cmd (BashCommand::commands($command, $cwd)) {
     next unless PrRange::is_create($cmd);
-    if (!defined $cmd->{dir}) {
-        print STDERR "Blocked by gate-quality: cannot tell which repo \"gh pr create\" runs in, so its\n",
-            "check cannot run. A path in the command depends on a value only the shell knows, or a\n",
-            "subshell changed the folder. Run it as its own command, or cd to the repo's absolute path.\n";
-        exit 2;
-    }
+    PrRange::block_unknown_repo('gate-quality', "\ncheck cannot run.") unless defined $cmd->{dir};
     next unless -d $cmd->{dir};
-    my $top = PrRange::line(['-C', $cmd->{dir}], 'rev-parse', '--show-toplevel');
+    my $top = BashCommand::git_line(['-C', $cmd->{dir}], 'rev-parse', '--show-toplevel');
     next unless length $top && !$done{$top}++;
     my $gate = BashCommand::git_out(['-C', $top], 'config', '--get', 'claude.qualityGate');
     $gate =~ s/\n\z//;

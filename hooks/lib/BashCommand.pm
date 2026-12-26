@@ -57,6 +57,11 @@ my %RUNNERS = (
 
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
+# git commit options whose value follows, short and long. check-commit.pl and ChangeScan.pm both
+# skip these values, so one list keeps the two from reading a commit differently.
+our %COMMIT_SHORT_VALUE = map { $_ => 1 } qw(m F C c t);
+our %COMMIT_LONG_VALUE = map { $_ => 1 } qw(--message --file --reuse-message --reedit-message --template
+    --author --date --fixup --squash --trailer --cleanup --pathspec-from-file);
 
 # A variable value that expand() cannot resolve, so a path built from it is unknown.
 use constant UNKNOWN_VALUE => '$(unknown)';
@@ -687,6 +692,13 @@ sub git_out {
     my $out = <$fh> // '';
     close $fh;
     return $out;
+}
+
+# The first line of git_out, or '': most hooks ask git for one name, ref or path.
+sub git_line {
+    my ($where, @args) = @_;
+    my ($first) = split /\n/, git_out($where, @args);
+    return $first // '';
 }
 
 1;

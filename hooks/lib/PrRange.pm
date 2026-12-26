@@ -42,14 +42,9 @@ sub create_args {
 sub range {
     my ($cmd, $hook, $what) = @_;
     my $dir = $cmd->{dir};
-    if (!defined $dir) {
-        print STDERR "Blocked by $hook: cannot tell which repo \"gh pr create\" runs in, so its $what\n",
-            "cannot be checked. A path in the command depends on a value only the shell knows, or a\n",
-            "subshell changed the folder. Run it as its own command, or cd to the repo's absolute path.\n";
-        exit 2;
-    }
+    block_unknown_repo($hook, " $what\ncannot be checked.") unless defined $dir;
     return unless -d $dir;
-    my $top = line(['-C', $dir], 'rev-parse', '--show-toplevel');
+    my $top = BashCommand::git_line(['-C', $dir], 'rev-parse', '--show-toplevel');
     return unless length $top;
     # git reads a path relative to the folder it runs in, so run it from the root.
     my @where = ('-C', $top);
@@ -58,7 +53,7 @@ sub range {
     return unless ref_ok(\@where, $head);
     my $base_ref = base_ref(\@where, $base);
     return unless defined $base_ref;
-    my $fork = line(\@where, 'merge-base', $base_ref, $head);
+    my $fork = BashCommand::git_line(\@where, 'merge-base', $base_ref, $head);
     return unless length $fork;
     return { where => \@where, head => $head, base_ref => $base_ref, fork => $fork };
 }
@@ -92,7 +87,7 @@ sub base_ref {
     my ($where, $base) = @_;
     my @names = defined $base && length $base ? ($base) : ();
     if (!@names) {
-        my $default = line($where, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
+        my $default = BashCommand::git_line($where, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
         $default =~ s{^origin/}{};
         @names = length $default ? ($default) : @$DEFAULT_BASES;
     }
@@ -106,13 +101,25 @@ sub base_ref {
 
 sub ref_ok {
     my ($where, $ref) = @_;
-    return length line($where, 'rev-parse', '--verify', '--quiet', "$ref^{object}");
+    return length BashCommand::git_line($where, 'rev-parse', '--verify', '--quiet', "$ref^{object}");
 }
 
-sub line {
-    my ($where, @args) = @_;
-    my ($first) = split /\n/, BashCommand::git_out($where, @args);
-    return $first // '';
+# Block a gh pr create whose folder the hook cannot know, with the same advice from every PR
+# hook. $result ends the first line and starts the second, as each hook has always worded it.
+sub block_unknown_repo {
+    my ($hook, $result) = @_;
+    print STDERR "Blocked by $hook: cannot tell which repo \"gh pr create\" runs in, so its$result",
+        " A path in the command depends on a value only the shell knows, or a\n",
+        "subshell changed the folder. Run it as its own command, or cd to the repo's absolute path.\n";
+    exit 2;
+}
+
+# Whether the work tree has uncommitted changes to $path, so a block can say the fix is not
+# committed yet. The repo's config must not run a command through git status, so fsmonitor is off.
+sub dirty {
+    my ($where, $path) = @_;
+    return BashCommand::git_out($where, '-c', 'core.fsmonitor=false', '--no-optional-locks',
+                                'status', '--porcelain', '--', $path) =~ /\S/;
 }
 
 1;

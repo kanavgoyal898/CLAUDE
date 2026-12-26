@@ -42,7 +42,7 @@ my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
 $| = 1;      # so the log shows how far a run got
 # ~/.claude links into the clone, so claude needs access to the folder the clone is in.
 my $ACCESS = "allow claude in System Settings > Privacy & Security > Files & Folders";
-my (@failed, @new, @needed, @still_on);
+my (@failed, @new, @needed, @broken, @still_on);
 
 if ($opt{schedule})   { schedule();   exit 0 }
 if ($opt{unschedule}) { unschedule(); exit 0 }
@@ -83,9 +83,10 @@ sub sync {
                     $have = settle($id, $state, \%others, $have);
                 }
                 save($state, $id, 'done') if !$was;
-                next unless exists $have->{$id};
-                $updated++ if claude(qw(plugin update), @USER, $id);
-                $have = note_needed($id, $state, $have);
+                # Still "installing" now: it should be off but is on, so do not run newer code from it.
+                next if !exists $have->{$id} || ($state->{$id} // '') eq 'installing';
+                $have = update_plugin($id, $state, $have);
+                $updated++;
             }
         }
     }
@@ -123,15 +124,25 @@ sub settle {
     my ($id, $state, $before, $after) = @_;
     my @woke = grep { $after->{$_} && !$before->{$_} } $id, grep { $_ ne $id } sort keys %$after;
     my ($now, @stuck) = ($after, @woke);
+    my (%why, %kept);
     # claude refuses to switch off what another plugin that is on needs, so go round again for as
     # long as that helps.
     while (@stuck) {
         my $tried = @stuck;
-        capture(1, 'claude', qw(plugin disable), @USER, $_) for @stuck;
+        $why{$_} = (capture(1, 'claude', qw(plugin disable), @USER, $_))[1] for @stuck;
         $now = installed();
         @stuck = grep { $now->{$_} } @stuck;
         last if @stuck == $tried;
     }
+    # One that a plugin you use needs stays on.
+    my %stuck = map { s/@.*//r => 1 } @stuck;
+    for my $one (@stuck) {
+        my ($by) = $why{$one} =~ /still required by (.+?)\. Disable/ or next;
+        my @yours = grep { !$stuck{$_} } split /, /, $by or next;
+        keep_on($state, $one, join ', ', @yours);
+        $kept{$one} = 1;
+    }
+    @stuck = grep { !$kept{$_} } @stuck;
     # One that will not switch off is removed, so it never runs unseen, unless you had it before.
     capture(1, 'claude', qw(plugin uninstall), @USER, $_) for grep { !exists $before->{$_} } @stuck;
     $now = installed() if @stuck;
@@ -141,21 +152,35 @@ sub settle {
                                   : 'it could not be switched off, so it was removed again');
     }
     push @new, grep { exists $now->{$_} && !$now->{$_} && !exists $before->{$_} } $id, grep { $_ ne $id } @woke;
-    save($state, $id, !exists $now->{$id} ? undef : $now->{$id} ? 'installing' : 'done');
+    save($state, $id, !exists $now->{$id} ? undef : $now->{$id} ? 'installing' : 'done') unless $kept{$id};
     return $now;
 }
 
-# An update turns on what the plugin newly depends on. That stays on, or a plugin you use would
-# break, but you are told. Returns what is installed.
-sub note_needed {
+# Updates a plugin. When it is on, that also installs and turns on what it newly depends on, unless
+# you have that switched off. Returns what is installed.
+sub update_plugin {
     my ($id, $state, $before) = @_;
+    my ($ok, $text) = eval { capture(1, 'claude', qw(plugin update), @USER, $id) };
+    my $hung = defined $ok ? undef : $@;
     my $now = installed();
-    for my $one (grep { $now->{$_} && !$before->{$_} } sort keys %$now) {
-        print "now on   $one (needed by $id)\n";
-        push @needed, "$one (needed by $id)";
-        save($state, $one, 'done');
+    keep_on($state, $_, $id) for grep { $now->{$_} && !$before->{$_} } sort keys %$now;
+    die $hung if defined $hung;
+    failed("claude plugin update @USER $id", $text) if !$ok;
+    if ($text =~ /still unresolved: (.+?)\.?\s*$/m) {
+        my $missing = $1;
+        push @broken, "$id needs $missing";
+        failed($id, "it does not load without $missing. Turn on what it needs with: "
+            . join(' && ', map { "claude plugin enable $_" } split /, /, $missing));
     }
     return $now;
+}
+
+# Leaves $one on, because $by would not load without it, and tells you.
+sub keep_on {
+    my ($state, $one, $by) = @_;
+    print "now on   $one (needed by $by)\n";
+    push @needed, "$one (needed by $by)";
+    save($state, $one, 'done');
 }
 
 sub save {
@@ -223,6 +248,7 @@ sub capture {
 sub notify {
     my $text = join '. ',
         (@still_on ? 'STILL ON: ' . join(', ', @still_on) : ()),
+        (@broken ? 'BROKEN: ' . join(', ', @broken) : ()),
         (@needed ? 'Now on: ' . join(', ', @needed) : ()),
         (@new ? 'New, switched off: ' . join(', ', @new) : ()),
         (@failed ? scalar(@failed) . " failed, see $log" : ());

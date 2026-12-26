@@ -33,8 +33,8 @@ open my $o, '>', "$c/plugins/installed_plugins.json"; print $o encode_json({ ver
 open $o, '>', "$c/settings.json"; print $o encode_json({ enabledPlugins => \%on });
 PUBLISH
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
-# and turns on dependencies, so does updating a plugin that is on, and disabling a plugin that is
-# off, or that another one that is on depends on, is an error.
+# and turns on dependencies. Updating a plugin that is on does so only for missing ones, and names
+# those that are off. Disabling a plugin that is off, or that one that is on needs, is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
 #   hang: these commands never finish in time.   stall: these work, then never finish.
 #   partial: installs only the dependencies, then exits 1.
@@ -55,15 +55,18 @@ my ($do, $id) = @ARGV[1, -1];
 my $list = load();
 my ($it) = grep { $_->{id} eq $id && $_->{scope} eq 'user' } @$list;
 if ($do eq 'install' || ($do eq 'update' && $it && $it->{enabled})) {
+    my @off;
     for my $one ($id, map { (split)[1] } grep { (split)[0] eq $id } lines_of('deps')) {
         my ($have) = grep { $_->{id} eq $one && $_->{scope} eq 'user' } @$list;
+        if ($do eq 'update' && $have && !$have->{enabled}) { push @off, $one; next }
         push @$list, $have = { id => $one, scope => 'user' } unless $have;
         $have->{enabled} = JSON::PP::true;
     }
+    printf "updated. - %d dependency still unresolved: %s.\n", scalar @off, join ', ', @off if @off;
 } elsif (!$it) { refuse("$id is not installed")
 } elsif ($do eq 'disable') { refuse("$id is already disabled at user scope") unless $it->{enabled};
-    for my $line (lines_of('deps')) { my ($parent, $needs) = split ' ', $line;
-        refuse("$id is still required by $parent") if $needs eq $id && grep { $_->{id} eq $parent && $_->{enabled} } @$list }
+    my @users = map { my ($parent, $needs) = split; $needs eq $id && (grep { $_->{id} eq $parent && $_->{enabled} } @$list) ? $parent =~ s/@.*//r : () } lines_of('deps');
+    refuse("$id is still required by " . join(', ', @users) . ". Disable those plugins first") if @users;
     $it->{enabled} = JSON::PP::false
 } elsif ($do eq 'uninstall') { @$list = grep { $_ != $it } @$list }
 @$list = grep { $_->{id} ne $id } @$list if $do eq 'install' && grep { $_ eq $cmd } lines_of('partial');
@@ -156,8 +159,22 @@ check "and is announced as on"                  'grep "^osascript" "$CALLS" | gr
 check "and is not installed a second time"      '! called "plugin install --scope user $N"'
 run --apply --notify
 check "the next run leaves it on and says nothing" '[ "$got" -eq 0 ] && is $N on && ! grep -q "^osascript" "$CALLS"'
+reset "[{\"id\":\"$H\",\"scope\":\"user\",\"enabled\":true},{\"id\":\"helper@other\",\"scope\":\"user\",\"enabled\":false}]"; echo "$H helper@other" > "$FAKE/deps"; run --apply --notify
+check "a plugin whose new dependency is off is reported as broken" '[ "$got" -eq 1 ] && is helper@other off && grep "^osascript" "$CALLS" | grep -q "BROKEN: $H needs helper@other"'
+check "with the command that repairs it"        'printf "%s" "$out" | grep -q "claude plugin enable helper@other"'
+reset; echo "$H helper@other" > "$FAKE/deps"; echo "plugin update --scope user $H" > "$FAKE/stall"; CLAUDE_PLUGINS_TIMEOUT=2 run --apply --notify
+check "a dependency is announced when the update hangs after turning it on" '[ "$got" -eq 1 ] && is helper@other on && grep "^osascript" "$CALLS" | grep -q "Now on: helper@other"'
+reset "[{\"id\":\"$H\",\"scope\":\"user\",\"enabled\":true},{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]"; echo "$H $N" > "$FAKE/deps"; echo "{\"$N\":\"installing\"}" > "$state"; run --apply --notify
+check "a plugin that one you use needs is neither switched off nor removed" '[ "$got" -eq 0 ] && is $N on && grep "^osascript" "$CALLS" | grep -q "Now on: $N (needed by have)"'
+run --apply
+check "and is left alone from then on"          '[ "$got" -eq 0 ] && ! called "plugin disable --scope user $N"'
 reset "[{\"id\":\"$H\",\"scope\":\"user\",\"enabled\":false}]"; echo "$H $N" > "$FAKE/deps"; run --apply
 check "updating a plugin that is off turns nothing on" 'is $H off && is $N off'
+
+E1=employee@claude-plugins-official
+reset "[{\"id\":\"$E1\",\"scope\":\"user\",\"enabled\":false}]"; echo "{\"$E1\":\"done\"}" > "$state"; echo "$N $E1" > "$FAKE/deps"
+echo "plugin disable --scope user $E1" > "$FAKE/fail"; run --apply --notify
+check "one of Anthropic's that you had off is announced when it stays on" 'is $E1 on && grep "^osascript" "$CALLS" | grep -q "STILL ON: $E1"'
 
 reset; echo "plugin disable --scope user $N" > "$FAKE/fail"; run --apply --notify
 check "a plugin that cannot be switched off is removed" '[ "$got" -eq 1 ] && is $N ""'
@@ -166,6 +183,8 @@ reset; printf '%s\n' "plugin disable --scope user $N" "plugin uninstall --scope 
 check "one that cannot be removed is announced as on" 'grep "^osascript" "$CALLS" | grep -q "STILL ON: $N"'
 rm "$FAKE/fail"; run --apply --notify
 check "the next run switches it off and announces it" 'is $N off && grep "^osascript" "$CALLS" | grep -q "switched off: .*$N"'
+reset; printf '%s\n' "plugin disable --scope user $N" "plugin uninstall --scope user $N" > "$FAKE/fail"; run --apply; run --apply
+check "one that should be off but is on is not updated" 'is $N on && ! called "plugin update --scope user $N"'
 reset; echo "{\"$N\":\"installing\"}" > "$state"; echo "[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":false}]" > "$FAKE/list.json"; run --apply
 check "one you switched off yourself is kept"   '[ "$got" -eq 0 ] && is $N off'
 echo "[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]" > "$FAKE/list.json"; run --apply

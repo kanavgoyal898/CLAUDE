@@ -31,6 +31,30 @@ my %WRAPPER_OPTS_WITH_VALUE = (
 );
 my %WRAPPER_POSITIONALS = (timeout => 1);
 
+# Programs that run another command, and how to find it: the subcommand that runs it, the
+# number of words after that (a profile or a folder), and the options that take a separate
+# value, the option that names a folder to run in, and the options that give a command string.
+# A -- among the runner's own options ends them; a later -- belongs to the command. So
+# `aws-vault exec prod -- terraform apply` and `... | xargs git branch -D` give terraform apply
+# and git branch -D as commands of their own.
+my %RUNNERS = (
+    # GNU --replace[=R] and --eof[=E] take a value only after =.
+    xargs       => { opts => [qw(-n -P -L -s -I -E -d -a --max-args --max-procs --max-lines --max-chars
+                                 --delimiter --arg-file)], placeholder => 1 },
+    'aws-vault' => { sub => 'exec', words => 1, opts => [qw(-d --duration --region -t --mfa-token --prompt --backend)] },
+    op          => { sub => 'run', opts => [qw(--env-file)] },
+    doppler     => { sub => 'run', opts => [qw(-p -c --project --config)], string => ['--command'] },
+    infisical   => { sub => 'run', opts => [qw(--env --path --projectId)], string => ['--command'] },
+    dotenv      => { opts => [qw(-e -c -v)] },
+    direnv      => { sub => 'exec', words => 1 },
+    uv          => { sub => 'run', opts => [qw(--with -p --python --project --package)], dir => '--directory' },
+    poetry      => { sub => 'run' },
+    pipenv      => { sub => 'run' },
+    npx         => { opts => [qw(-p --package)], string => [qw(-c --call)] },
+    bunx        => {},
+    pnpx        => {},
+);
+
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 
@@ -110,6 +134,100 @@ sub commands {
             $vars{$name} = UNKNOWN_VALUE unless same($vars{$name}, $svars->{$name});
         }
     };
+    # One simple command: drop assignments and wrappers, apply cd, add it to @out, then read the
+    # command a runner runs and the text a shell runs. A runner's command ($child) runs in a child
+    # process, so its assignments, cd and eval leave this shell as it was. Returns the innermost
+    # command, which a | after it feeds from, or nothing for a cd or an empty command.
+    my $simple;
+    $simple = sub {
+        my ($wr, $er, $kr, $heredoc, $piped_in, $from_in, $child) = @_;
+        my @w = @$wr;
+        my @e = @{$er}[-@w .. -1];
+        my @k = @{$kr}[-@w .. -1];
+        my $drop = sub { shift @e; shift @k; shift @w };
+        my @keep = ($dir, $prev_dir, {%vars});
+        my $done = sub { ($dir, $prev_dir, %vars) = ($keep[0], $keep[1], %{ $keep[2] }) if $child; return $_[0] };
+        while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
+            $vars{$1} = $2;
+            $drop->();
+        }
+        while (@w && $WRAPPERS{ basename($w[0]) }) {           # /usr/bin/env is env too
+            my $wrapper = basename($drop->());
+            my $with_value = $WRAPPER_OPTS_WITH_VALUE{$wrapper} or next;
+            while (@w && ($w[0] =~ /^-/ || ($wrapper eq 'env' && $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
+                my $opt = $drop->();
+                last if $opt eq '--';
+                $drop->() if $with_value->{$opt};
+            }
+            $drop->() for 1 .. ($WRAPPER_POSITIONALS{$wrapper} // 0);
+        }
+        return $done->(undef) unless @w;
+        if ($w[0] eq 'cd') {
+            $drop->();
+            $drop->() while @w && $w[0] =~ /^-[LPe@]+$/;
+            my $target = $w[0] // $ENV{HOME};
+            my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
+            $new = undef if $too_deep;                     # past the cap, even an absolute cd
+            ($prev_dir, $dir) = ($dir, $new);
+            return $done->(undef);
+        }
+        my ($piped, $from) = ($piped_in, $from_in);
+        ($piped, $from) = (1, undef) if !$piped && @piped_open && $piped_open[-1];
+        my $this = { words => \@w, expands => \@e, kinds => \@k, heredoc => $heredoc, dir => $dir,
+                     vars => {%vars}, piped => $piped, from => $from };
+        push @out, $this;
+        my $runner = runner_parts(@w);
+        if ($runner) {
+            # The command a runner runs is a command of its own. Under xargs it gets no stdin,
+            # since xargs reads it, and its words hold arguments only xargs knows.
+            my $xargs = basename($w[0]) eq 'xargs';
+            my ($in_heredoc, $in_piped, $in_from) = $xargs ? ('', 0, undef) : ($heredoc, $piped, $from);
+            my $outer_dir = $dir;                           # uv run --directory: only for its command
+            $dir = resolve($dir, $runner->{dir}, \%vars) if defined $runner->{dir};
+            my $first = @out;
+            my $inner;
+            if (defined $runner->{string}) {                # npx -c '...', doppler run --command '...'
+                my @nested = nested($runner->{string}, $dir, {}, $level);
+                @$_{qw(piped from)} = ($in_piped, $in_from) for grep { !$_->{piped} } @nested;
+                push @out, @nested;
+            } else {
+                # Each place the command may start: where the runner's options end, and also past
+                # a later --, in case an option the table does not know took a value.
+                for my $start (@{ $runner->{starts} }) {
+                    next if $start >= @w;
+                    # A redirect gives the runner its stdin, which xargs reads and others pass on.
+                    my @i = grep { !$xargs || $k[$_] ne 'r' } $start .. $#w;
+                    my @ie = @e[@i];
+                    if (defined $runner->{placeholder}) {
+                        my $p = $runner->{placeholder};
+                        $ie[$_] ||= index($w[ $i[$_] ], $p) >= 0 for 0 .. $#i;
+                    }
+                    my $got = $simple->([ @w[@i] ], \@ie, [ @k[@i] ], $in_heredoc, $in_piped, $in_from, 1);
+                    $inner //= $got;
+                }
+            }
+            # Marked nested, so a program only the shell knows, such as {} or "$GIT", is caught.
+            $_->{nested} = 1 for @out[$first .. $#out];
+            if ($xargs) { $_->{xargs} = 1 for @out[$first .. $#out] }
+            $dir = $outer_dir;
+            return $done->($inner // $this);
+        }
+        my ($text, $how) = shell_text(\@w, \@k, $heredoc, $piped ? $from : undef);
+        if (defined $text && $how eq 'eval' && !$child) {   # eval: its cd and variables carry on
+            my %end;
+            push @out, nested($text, $dir, {%vars}, $level, \%end);
+            ($dir, $prev_dir) = @end{qw(dir prev_dir)} if exists $end{dir};
+            %vars = %{ $end{vars} } if $end{vars};
+        } elsif (defined $text) {
+            my @inner = nested($text, $dir, $how eq 'eval' ? {%vars} : {}, $level);
+            # A child shell's commands read the stdin the shell gets, as in ... | bash -c '... -'.
+            if ($how eq 'c' && $piped) {
+                @$_{qw(piped from)} = (1, $from) for grep { !$_->{piped} } @inner;
+            }
+            push @out, @inner;
+        }
+        return $done->($this);
+    };
     for my $seg (segments($command)) {
         if (my $sep = $seg->{sep}) {
             ($piped, $from) = $sep eq 'pipe' ? (1, $last) : (0, undef);
@@ -162,55 +280,53 @@ sub commands {
             push @groups, [$pipe_start, $list_start, $in_pipe];
             ($pipe_start, $list_start, $in_pipe) = ($snap->(), $snap->(), 0);
         }
-        while (@w && $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s) {
-            $vars{$1} = $2;
-            shift @w;
-        }
-        while (@w && $WRAPPERS{ basename($w[0]) }) {           # /usr/bin/env is env too
-            my $wrapper = basename(shift @w);
-            my $with_value = $WRAPPER_OPTS_WITH_VALUE{$wrapper} or next;
-            while (@w && ($w[0] =~ /^-/ || ($wrapper eq 'env' && $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
-                my $opt = shift @w;
-                last if $opt eq '--';
-                shift @w if $with_value->{$opt};
-            }
-            shift @w for 1 .. ($WRAPPER_POSITIONALS{$wrapper} // 0);
-        }
-        next unless @w;
-        if ($w[0] eq 'cd') {
-            shift @w;
-            shift @w while @w && $w[0] =~ /^-[LPe@]+$/;
-            my $target = $w[0] // $ENV{HOME};
-            my $new = $target eq '-' ? $prev_dir : resolve($dir, $target, \%vars);
-            $new = undef if $too_deep;                     # past the cap, even an absolute cd
-            ($prev_dir, $dir) = ($dir, $new);
-            next;
-        }
-        # Words are only ever removed from the front, so the flags of the rest are the last ones.
-        my @expands = @{ $seg->{expands} }[-@w .. -1];
-        my @kinds = @{ $seg->{kinds} }[-@w .. -1];
-        ($piped, $from) = (1, undef) if !$piped && @piped_open && $piped_open[-1];
-        my $this = { words => \@w, expands => \@expands, kinds => \@kinds, heredoc => $seg->{heredoc}, dir => $dir,
-                     vars => {%vars}, piped => $piped, from => $from };
-        push @out, $this;
-        my ($text, $how) = shell_text(\@w, \@kinds, $seg->{heredoc}, $piped ? $from : undef);
-        if (defined $text && $how eq 'eval') {               # eval: its cd and variables carry on
-            my %end;
-            push @out, nested($text, $dir, {%vars}, $level, \%end);
-            ($dir, $prev_dir) = @end{qw(dir prev_dir)} if exists $end{dir};
-            %vars = %{ $end{vars} } if $end{vars};
-        } elsif (defined $text) {
-            my @inner = nested($text, $dir, {}, $level);
-            # A child shell's commands read the stdin the shell gets, as in ... | bash -c '... -'.
-            if ($how eq 'c' && $piped) {
-                @$_{qw(piped from)} = (1, $from) for grep { !$_->{piped} } @inner;
-            }
-            push @out, @inner;
-        }
+        my $this = $simple->(\@w, $seg->{expands}, $seg->{kinds}, $seg->{heredoc}, $piped, $from, 0) or next;
         ($last, $piped, $from) = ($this, 0, undef);
     }
     @$state{qw(dir prev_dir vars)} = ($dir, $prev_dir, {%vars}) if $state;
     return @out;
+}
+
+# How a runner runs its command, or undef for any other command: { starts => the indexes where
+# the command's first word may be, dir => the folder it changes to first, string => a command string it runs
+# as shell text, placeholder => the text xargs -I replaces }.
+sub runner_parts {
+    my (@words) = @_;
+    my $runner = $RUNNERS{ basename($words[0]) } or return;
+    my $i = 1;
+    if (defined $runner->{sub}) {
+        return unless ($words[$i] // '') eq $runner->{sub};
+        $i++;
+    }
+    my %with_value = map { $_ => 1 } @{ $runner->{opts} // [] }, @{ $runner->{string} // [] },
+                                     grep { defined } $runner->{dir};
+    my %parts;
+    my $ended = 0;
+    my $skip_options = sub {
+        while (!$ended && $i < @words && $words[$i] =~ /^-/) {
+            my $opt = $words[$i++];
+            $ended = 1 if $opt eq '--';
+            my $value;
+            if ($opt =~ /^(--[^=]+)=(.*)$/s) { ($opt, $value) = ($1, $2) }
+            elsif ($with_value{$opt}) { $value = $words[$i++] }
+            elsif ($opt =~ /^(-[A-Za-z])(.+)$/s && $with_value{$1}) { ($opt, $value) = ($1, $2) }   # -I{}
+            next unless defined $value || $opt =~ /^(?:-i|--replace)$/;
+            $parts{dir} = $value if defined $runner->{dir} && $opt eq $runner->{dir};
+            $parts{string} = $value if grep { $opt eq $_ } @{ $runner->{string} // [] };
+            if ($runner->{placeholder} && $opt =~ /^(?:-I|-i|--replace)$/) {
+                $parts{placeholder} = $opt eq '-I' ? $value : (defined $value && length $value ? $value : '{}');
+            }
+        }
+    };
+    $skip_options->();
+    $i += $runner->{words} // 0 unless $ended;
+    $skip_options->() unless $ended;
+    my @starts = ($i);
+    if (!$ended) {
+        my ($dashes) = grep { $words[$_] eq '--' } $i .. $#words;
+        push @starts, $dashes + 1 if defined $dashes;
+    }
+    return { %parts, starts => \@starts };
 }
 
 # The commands in text a shell runs, each marked nested. Past MAX_OPEN_SUBSHELLS levels, none.

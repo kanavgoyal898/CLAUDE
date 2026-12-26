@@ -232,6 +232,34 @@ expect 2 "printf with a format piped to bash is blocked" on-main    "printf '%s\
 expect 2 "echo -n piped to sh is blocked"                on-main    "echo -n 'git commit -m x' | sh"
 expect 2 "cd - after an eval goes where bash goes"       not-a-repo "eval \"cd $tmp/on-main; cd $tmp/on-feature\"; cd -; git commit -m x"
 
+# The command a runner such as xargs or aws-vault exec runs is checked too.
+expect 2 "xargs git commit on main is blocked"           on-main    'echo x | xargs git commit -m x'
+expect 2 "xargs -I sh -c commit on main is blocked"      on-main    "echo x | xargs -I{} sh -c 'git commit -m {}'"
+expect 2 "aws-vault exec push to main is blocked"        on-feature 'aws-vault exec prod -- git push origin main'
+expect 2 "uv run git commit on main is blocked"          on-main    'uv run git commit -m x'
+expect 0 "xargs git commit on a feature branch runs"     on-feature 'echo x | xargs git commit -m x'
+expect 0 "xargs grep on main runs"                       on-main    'git ls-files | xargs grep -n commit'
+
+# Review findings on the runner change.
+expect 2 "a cd in eval under a runner does not leave"    on-main    "uv run eval \"cd $tmp/on-feature\"; git commit -m x"
+expect 2 "xargs push with names from stdin is blocked"   on-feature 'echo main | xargs git push origin'
+expect 2 "xargs -I push is blocked"                      on-feature 'echo main | xargs -I{} git push origin {}'
+expect 2 "a wrapper after a runner is unwrapped"         on-main    'xargs env git commit -m x </dev/null'
+expect 2 "sudo after aws-vault exec is unwrapped"        on-feature 'aws-vault exec prod -- sudo git push origin main'
+expect 2 "npx -c runs its string as shell text"          on-main    'npx -c "git commit -m x"'
+expect 2 "doppler run --command is read"                 on-feature 'doppler run --command "git push origin main"'
+expect 2 "a heredoc passes through a runner to bash"     on-feature $'aws-vault exec prod -- bash <<\'EOF\'\ngit push origin main\nEOF'
+expect 2 "uv run --directory changes the folder"         on-feature "uv run --directory $tmp/on-main git commit -m x"
+expect 2 "an echo under a runner piped to sh is read"    on-main    "op run -- echo 'git commit -m x' | sh"
+expect 2 "xargs --replace does not hide git"             on-main    'echo x | xargs --replace git commit -m x'
+expect 0 "uv run --directory only changes its command"   on-feature "uv run --directory $tmp/on-main pytest; git commit -m x"
+
+expect 2 "a runner option it does not know before -- is passed" on-main 'op run --account me -- git commit -m x'
+expect 2 "xargs giving git its subcommand is blocked"    on-main    'echo "commit -m x" | xargs git'
+expect 2 "an xargs placeholder program that commits is blocked" on-main 'echo git | xargs -I{} {} commit -m x'
+expect 2 "a variable program under a runner that commits is blocked" on-main 'uv run "$GIT" commit -m x'
+expect 0 "a runner with -- for its command's own options runs" on-main 'uv run pytest -- -k commit'
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

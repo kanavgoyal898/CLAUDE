@@ -91,6 +91,12 @@ fresh n3; expect 2 "an unreadable program that commits is blocked" 'eval "$GIT c
 fresh n4; expect 0 "a pre-commit hook from a variable path runs" "bash -c '\$VENV/bin/pre-commit run'"
 fresh n5; expect 2 "an unreadable program that edits a PR is blocked" "bash -c '\"\$GH\" pr edit 3 --title bad'"
 
+fresh x1; expect 2 "a bad subject after xargs is blocked"      "echo x | xargs git commit -m \"add stuff\""
+fresh x2; expect 2 "a bad PR title under op run is blocked"    "op run -- gh pr create --title \"add x\" --body ok"
+
+fresh x3; expect 0 "an xargs -I placeholder message runs"     "git log -1 --format=%B main | xargs -0 -I{} git commit -m {}"
+fresh x4; expect 0 "an xargs -I placeholder PR title runs"    "echo 'feat: x' | xargs -I{} gh pr create --title {}"
+
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
 

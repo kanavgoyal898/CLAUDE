@@ -175,19 +175,6 @@ sub commands {
     return @out;
 }
 
-# True when a path uses a variable that the subshell rule made unknown, directly or through
-# other variables, as in G=$F; assignments are stored unexpanded.
-sub depends_on_unknown {
-    my ($path, $vars, $seen) = @_;
-    $seen //= {};
-    while ($path =~ /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g) {
-        my $name = $1;
-        next if $seen->{$name}++ || !defined $vars->{$name};
-        return 1 if $vars->{$name} eq UNKNOWN_VALUE || depends_on_unknown($vars->{$name}, $vars, $seen);
-    }
-    return 0;
-}
-
 sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }
 
 # Split a command into simple commands, each { words => [unquoted words], expands => [flags],

@@ -18,7 +18,6 @@ use File::Path qw(make_path);
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use JSON::PP;
 use POSIX qw(strftime);
-use B ();
 
 my $USAGE = "Usage: scripts/install.sh [--apply]  or  scripts/uninstall.sh [--apply]\n";
 my $SAFE_PATH = qr{^[A-Za-z0-9_./@+-]+$};   # a path a hook command can hold without quotes
@@ -179,17 +178,6 @@ sub ours_or_gone {
     return !-e $script && -e "$hooks_dir/" . basename($script) && $script =~ m{/\Q$tail\E$};
 }
 
-# False when a number in the data is infinite or not a number, which JSON cannot hold.
-sub finite {
-    my ($v) = @_;
-    return !grep { !finite($_) } @$v if ref $v eq 'ARRAY';
-    return !grep { !finite($_) } values %$v if ref $v eq 'HASH';
-    return 1 if ref $v || !defined $v;
-    my $flags = B::svref_2object(\$v)->FLAGS;
-    return 1 unless $flags & (B::SVf_NOK() | B::SVf_IOK());
-    return $v == $v && $v - $v == 0;
-}
-
 sub read_json {
     my ($path) = @_;
     open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
@@ -231,7 +219,7 @@ sub plan_settings {
 
     # Check now, before any step runs, that the file will read back the same and can be written.
     my $back = eval { $JSON->decode($text) };
-    if (!$back || $JSON->encode($back) ne $text || !finite($settings)) {
+    if (!$back || $JSON->encode($back) ne $text) {
         die "$path holds a value that would not be written back the same, such as a number too big\n",
             "for JSON. Fix it, then run this again. Nothing was changed.\n";
     }

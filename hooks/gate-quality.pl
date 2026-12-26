@@ -16,7 +16,7 @@ use BashCommand;
 use PrRange;
 use POSIX qw(setsid WNOHANG);
 use IO::Select;
-use Encode qw(decode encode);
+use Encode qw(decode);
 
 # Claude Code stops a command hook after 600 seconds and then lets the command run, so the
 # gate stops its check first. GATE_QUALITY_TIMEOUT can only shorten it; the tests use that.

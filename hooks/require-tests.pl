@@ -14,7 +14,6 @@ use FindBin;
 use lib "$FindBin::RealBin/lib";
 use BashCommand;
 use PrRange;
-use File::Basename qw(basename);
 
 # Files that hold code, by extension, and the paths that hold tests.
 my $CODE = qr/\.(?:pl|pm|t|sh|bash|zsh|py|js|jsx|ts|tsx|mjs|cjs|go|rs|rb|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|php|scala|ex|exs|erl|clj|lua|dart|vue|svelte|sql)$/i;

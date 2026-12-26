@@ -232,6 +232,14 @@ expect 2 "printf with a format piped to bash is blocked" on-main    "printf '%s\
 expect 2 "echo -n piped to sh is blocked"                on-main    "echo -n 'git commit -m x' | sh"
 expect 2 "cd - after an eval goes where bash goes"       not-a-repo "eval \"cd $tmp/on-main; cd $tmp/on-feature\"; cd -; git commit -m x"
 
+# The command a runner such as xargs or aws-vault exec runs is checked too.
+expect 2 "xargs git commit on main is blocked"           on-main    'echo x | xargs git commit -m x'
+expect 2 "xargs -I sh -c commit on main is blocked"      on-main    "echo x | xargs -I{} sh -c 'git commit -m {}'"
+expect 2 "aws-vault exec push to main is blocked"        on-feature 'aws-vault exec prod -- git push origin main'
+expect 2 "uv run git commit on main is blocked"          on-main    'uv run git commit -m x'
+expect 0 "xargs git commit on a feature branch runs"     on-feature 'echo x | xargs git commit -m x'
+expect 0 "xargs grep on main runs"                       on-main    'git ls-files | xargs grep -n commit'
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

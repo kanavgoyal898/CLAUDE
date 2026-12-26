@@ -31,6 +31,28 @@ my %WRAPPER_OPTS_WITH_VALUE = (
 );
 my %WRAPPER_POSITIONALS = (timeout => 1);
 
+# Programs that run another command, and how to find it: the subcommand that runs it, the
+# number of words after that (a profile or a folder), and the options that take a separate
+# value. A -- among the runner's own options ends them; a later -- belongs to the command. So
+# `aws-vault exec prod -- terraform apply` and `... | xargs git branch -D` give terraform apply
+# and git branch -D as commands of their own.
+my %RUNNERS = (
+    xargs       => { opts => [qw(-n -P -L -s -I -E -d -a --max-args --max-procs --max-lines --max-chars
+                                 --replace --eof --delimiter --arg-file)] },
+    'aws-vault' => { sub => 'exec', words => 1, opts => [qw(-d --duration --region -t --mfa-token --prompt --backend)] },
+    op          => { sub => 'run', opts => [qw(--env-file)] },
+    doppler     => { sub => 'run', opts => [qw(-p -c --project --config)] },
+    infisical   => { sub => 'run', opts => [qw(--env --path --projectId)] },
+    dotenv      => { opts => [qw(-e -c -v)] },
+    direnv      => { sub => 'exec', words => 1 },
+    uv          => { sub => 'run', opts => [qw(--with -p --python --project --directory --package)] },
+    poetry      => { sub => 'run' },
+    pipenv      => { sub => 'run' },
+    npx         => { opts => [qw(-p --package)] },
+    bunx        => {},
+    pnpx        => {},
+);
+
 # git global options that take a separate value, so the value is not read as the subcommand.
 my %GIT_OPTS_WITH_VALUE = map { $_ => 1 } qw(-c --config-env --namespace --exec-path --super-prefix --work-tree);
 
@@ -193,7 +215,17 @@ sub commands {
         my $this = { words => \@w, expands => \@expands, kinds => \@kinds, heredoc => $seg->{heredoc}, dir => $dir,
                      vars => {%vars}, piped => $piped, from => $from };
         push @out, $this;
-        my ($text, $how) = shell_text(\@w, \@kinds, $seg->{heredoc}, $piped ? $from : undef);
+        # The command a runner runs, such as xargs git commit, is a command of its own. It gets
+        # no heredoc and no pipe: those go to the runner.
+        my $run = $this;
+        while (defined(my $i = runner_start(@{ $run->{words} }))) {
+            last if $i >= @{ $run->{words} };
+            my $n = $#{ $run->{words} };
+            $run = { %$run, words => [ @{ $run->{words} }[$i .. $n] ], expands => [ @{ $run->{expands} }[$i .. $n] ],
+                     kinds => [ @{ $run->{kinds} }[$i .. $n] ], heredoc => '', piped => 0, from => undef };
+            push @out, $run;
+        }
+        my ($text, $how) = shell_text($run->{words}, $run->{kinds}, $run->{heredoc}, $run->{piped} ? $run->{from} : undef);
         if (defined $text && $how eq 'eval') {               # eval: its cd and variables carry on
             my %end;
             push @out, nested($text, $dir, {%vars}, $level, \%end);
@@ -202,8 +234,8 @@ sub commands {
         } elsif (defined $text) {
             my @inner = nested($text, $dir, {}, $level);
             # A child shell's commands read the stdin the shell gets, as in ... | bash -c '... -'.
-            if ($how eq 'c' && $piped) {
-                @$_{qw(piped from)} = (1, $from) for grep { !$_->{piped} } @inner;
+            if ($how eq 'c' && $run->{piped}) {
+                @$_{qw(piped from)} = (1, $run->{from}) for grep { !$_->{piped} } @inner;
             }
             push @out, @inner;
         }
@@ -211,6 +243,31 @@ sub commands {
     }
     @$state{qw(dir prev_dir vars)} = ($dir, $prev_dir, {%vars}) if $state;
     return @out;
+}
+
+# The index of the first word of the command a runner runs, or undef for any other command.
+sub runner_start {
+    my (@words) = @_;
+    my $runner = $RUNNERS{ basename($words[0]) } or return;
+    my $i = 1;
+    if (defined $runner->{sub}) {
+        return unless ($words[$i] // '') eq $runner->{sub};
+        $i++;
+    }
+    my %with_value = map { $_ => 1 } @{ $runner->{opts} // [] };
+    my $ended = 0;
+    my $skip_options = sub {
+        while (!$ended && $i < @words && $words[$i] =~ /^-/) {
+            $ended = 1 if $words[$i] eq '--';
+            $i++;
+            $i++ if $with_value{ $words[$i - 1] };
+        }
+    };
+    $skip_options->();
+    return $i if $ended;
+    $i += $runner->{words} // 0;
+    $skip_options->();
+    return $i;
 }
 
 # The commands in text a shell runs, each marked nested. Past MAX_OPEN_SUBSHELLS levels, none.

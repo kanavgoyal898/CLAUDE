@@ -12,27 +12,6 @@ use JSON::PP;
 use constant MAX_SHOWN => 200;                 # characters of the command shown in the prompt
 use constant WORD_SPACE => "\x1f";             # stands for a space inside one word, so \s skips it
 
-# Programs that run another command, and how to find it: the subcommand that runs it, the
-# number of words after that (a profile or a folder), and the options that take a separate
-# value. A -- among the runner's own options ends them; a later -- belongs to the command. So `aws-vault exec prod -- terraform apply` and
-# `... | xargs git branch -D` are checked as terraform apply and git branch -D.
-my %RUNNERS = (
-    xargs       => { opts => [qw(-n -P -L -s -I -E -d -a --max-args --max-procs --max-lines --max-chars
-                                 --replace --eof --delimiter --arg-file)] },
-    'aws-vault' => { sub => 'exec', words => 1, opts => [qw(-d --duration --region -t --mfa-token --prompt --backend)] },
-    op          => { sub => 'run', opts => [qw(--env-file)] },
-    doppler     => { sub => 'run', opts => [qw(-p -c --project --config)] },
-    infisical   => { sub => 'run', opts => [qw(--env --path --projectId)] },
-    dotenv      => { opts => [qw(-e -c -v)] },
-    direnv      => { sub => 'exec', words => 1 },
-    uv          => { sub => 'run', opts => [qw(--with -p --python --project --directory --package)] },
-    poetry      => { sub => 'run' },
-    pipenv      => { sub => 'run' },
-    npx         => { opts => [qw(-p --package)] },
-    bunx        => {},
-    pnpx        => {},
-);
-
 # Check the Bash call on stdin and exit. name is the hook's name, policy the default policy
 # file, env the variable that names a replacement, and skip, when given, a function that is
 # true for a simple command no rule should see.
@@ -73,47 +52,12 @@ sub load_policy {
 
 # The command as the policies read it: words joined by spaces, the program without its folder
 # or an @version, and git without its global options. A heredoc, or the words of an echo, printf
-# or cat piped in, come last as one more word, so `psql <<EOF` is checked too. Under a runner in
-# %RUNNERS, the command it runs is read too. The runner's own form stays, for rules about it,
-# such as xargs rm.
+# or cat piped in, come last as one more word, so `psql <<EOF` is checked too. The command a
+# runner such as xargs runs comes from BashCommand as a command of its own; the runner's own
+# form stays here, for rules about it, such as xargs rm.
 sub lines {
     my ($cmd, $skip) = @_;
-    my @words = @{ $cmd->{words} } or return;
-    my @lines = normalize($cmd, $skip);
-    my $i = inner_start(@words);
-    if (defined $i) {
-        if ($i < @words) {
-            my %inner = (%$cmd, words => [ @words[$i .. $#words] ],
-                         expands => [ @{ $cmd->{expands} // [] }[$i .. $#words] ], heredoc => '', piped => 0);
-            push @lines, lines(\%inner, $skip);
-        }
-    }
-    return grep { defined } @lines;
-}
-
-# The index of the first word of the command a runner runs, or undef for any other command.
-sub inner_start {
-    my (@words) = @_;
-    my $runner = $RUNNERS{ basename($words[0]) } or return;
-    my $i = 1;
-    if (defined $runner->{sub}) {
-        return unless ($words[$i] // '') eq $runner->{sub};
-        $i++;
-    }
-    my %with_value = map { $_ => 1 } @{ $runner->{opts} // [] };
-    my $ended = 0;
-    my $skip_options = sub {
-        while (!$ended && $i < @words && $words[$i] =~ /^-/) {
-            $ended = 1 if $words[$i] eq '--';
-            $i++;
-            $i++ if $with_value{ $words[$i - 1] };
-        }
-    };
-    $skip_options->();
-    return $i if $ended;
-    $i += $runner->{words} // 0;
-    $skip_options->();
-    return $i;
+    return grep { defined } normalize($cmd, $skip);
 }
 
 sub normalize {

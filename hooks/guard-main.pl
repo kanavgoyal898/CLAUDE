@@ -16,7 +16,7 @@ my %PUSH_OPTS_WITH_VALUE = map { $_ => 1 } qw(-o --push-option --repo --receive-
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
 for my $cmd (BashCommand::commands($command, $cwd)) {
-    hidden($cmd) if BashCommand::hidden_commit($cmd);
+    hidden($cmd) if BashCommand::hidden_command($cmd, qr/ (?:commit|push) /);
     check_git($cmd) if BashCommand::is_git($cmd);
 }
 exit 0;
@@ -81,7 +81,7 @@ sub block {
 sub hidden {
     my ($cmd) = @_;
     print STDERR "Blocked by guard-main: cannot tell what \"$cmd->{words}[0]\" runs. Its name comes from a\n",
-        "value only the shell knows, inside eval, sh -c or \$( ), and the command names a commit.\n",
+        "value only the shell knows, inside eval, sh -c or \$( ), and the command names a commit or a push.\n",
         "Run git by name, as its own command.\n";
     exit 2;
 }

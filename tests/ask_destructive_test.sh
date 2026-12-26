@@ -191,5 +191,9 @@ expect ask "rm inside an assigned \$( ) asks"             'x="$(rm -rf docs)"'
 expect run "echo of rm inside bash -c runs"              "bash -c 'echo rm -rf docs'"
 expect run "a heredoc message inside \$( ) runs"          $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nrm -rf docs is gone\nEOF\n)"'
 
+expect ask "rm in a heredoc to bash asks"                $'bash -s <<\'EOF\'\nrm -rf docs\nEOF'
+expect ask "rm after /usr/bin/env asks"                  '/usr/bin/env rm -rf docs'
+expect run "a heredoc to cat that names rm runs"         $'cat <<\'EOF\'\nrm -rf docs\nEOF'
+
 [ "$failures" -eq 0 ] && echo "All tests passed." || echo "$failures test(s) failed."
 exit $(( failures > 0 ))

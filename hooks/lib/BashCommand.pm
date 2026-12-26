@@ -64,9 +64,10 @@ sub read_input {
 # reads. dir is undef once a cd goes somewhere the hook cannot know.
 #
 # The commands a shell runs from text are read too, and marked nested => 1: the string after
-# sh -c (also bash, zsh, dash, ksh), the words of eval, and the inside of a quoted "$( )". Each
-# is parsed on its own from the folder at that point, so its cd does not leak out; eval also
-# starts with the variables, since it runs in the same shell.
+# sh -c (also bash, zsh, dash, ksh), what a shell with no script reads on stdin (a heredoc, a
+# here-string or a piped echo), the words of eval, and the inside of a quoted "$( )". Each is
+# parsed from the folder and variables at that point. A cd or an assignment in a child shell
+# or a $( ) ends with it; in eval, which runs in the same shell, they carry on.
 #
 # A cd or an assignment inside ( ) or $( ) ends at its ) in Bash. The parser cannot always
 # tell a subshell's ) from another ), such as a case pattern, a comment or ${x//(/}, so a )
@@ -75,7 +76,7 @@ sub read_input {
 # differs. The hooks block a commit in an unknown folder, so a misread paren can make them
 # block more, never check less. A cd to an absolute path makes the folder known again.
 sub commands {
-    my ($command, $dir, $vars_in, $level) = @_;
+    my ($command, $dir, $vars_in, $level, $state) = @_;
     $level //= 0;
     my $prev_dir = $dir;
     my %vars = %{ $vars_in // {} };
@@ -138,7 +139,7 @@ sub commands {
             next;
         }
         my @w = @{ $seg->{words} };
-        push @out, nested($_, $dir, {}, $level) for @{ $seg->{substs} };   # runs before the command
+        push @out, nested($_, $dir, {%vars}, $level) for @{ $seg->{substs} };   # runs before the command
         # A closer can carry a redirect with no space, as in done</dev/null.
         if (@groups && $w[0] =~ /^(\}|fi|done|esac)(?:[0-9]*[<>&]|\z)/ && $GROUP_CLOSE{$1}) {
             ($pipe_start, $list_start, $in_pipe) = @{ pop @groups };
@@ -154,8 +155,8 @@ sub commands {
             $vars{$1} = $2;
             shift @w;
         }
-        while (@w && $WRAPPERS{$w[0]}) {
-            my $wrapper = shift @w;
+        while (@w && $WRAPPERS{ basename($w[0]) }) {           # /usr/bin/env is env too
+            my $wrapper = basename(shift @w);
             my $with_value = $WRAPPER_OPTS_WITH_VALUE{$wrapper} or next;
             while (@w && ($w[0] =~ /^-/ || ($wrapper eq 'env' && $w[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
                 my $opt = shift @w;
@@ -181,43 +182,70 @@ sub commands {
         my $this = { words => \@w, expands => \@expands, kinds => \@kinds, heredoc => $seg->{heredoc}, dir => $dir,
                      vars => {%vars}, piped => $piped, from => $from };
         push @out, $this;
-        my ($text, $same_shell) = shell_text(@w);
-        push @out, nested($text, $dir, $same_shell ? \%vars : {}, $level) if defined $text;
+        my ($text, $same_shell) = shell_text(\@w, \@kinds, $seg->{heredoc}, $piped ? $from : undef);
+        if (defined $text && $same_shell) {                  # eval: its cd and variables carry on
+            my %end;
+            push @out, nested($text, $dir, {%vars}, $level, \%end);
+            ($prev_dir, $dir) = ($dir, $end{dir}) if exists $end{dir} && !same($end{dir}, $dir);
+            %vars = %{ $end{vars} } if $end{vars};
+        } elsif (defined $text) {
+            push @out, nested($text, $dir, {}, $level);
+        }
         ($last, $piped, $from) = ($this, 0, undef);
     }
+    @$state{qw(dir vars)} = ($dir, {%vars}) if $state;
     return @out;
 }
 
 # The commands in text a shell runs, each marked nested. Past MAX_OPEN_SUBSHELLS levels, none.
+# state, when given, gets the folder and variables at the end.
 sub nested {
-    my ($text, $dir, $vars, $level) = @_;
+    my ($text, $dir, $vars, $level, $state) = @_;
     return if $level >= MAX_OPEN_SUBSHELLS;
-    return map { $_->{nested} = 1; $_ } commands($text, $dir, $vars, $level + 1);
+    return map { $_->{nested} = 1; $_ } commands($text, $dir, $vars, $level + 1, $state);
 }
 
+my $SHELL = qr/^(?:ba|z|da|k|mk)?sh$/;
+
 # The text a command gives a shell to run, and whether it runs in the same shell: the joined
-# words of eval, or the first word after the options of sh -c and the like. Otherwise nothing.
+# words of eval; the first word after the options of sh -c and the like; or, for a shell given
+# no script file, what it reads on stdin: its heredoc, its here-string and the words of an echo
+# or printf piped in. Otherwise nothing.
 sub shell_text {
-    my (@w) = @_;
+    my ($w, $kinds, $heredoc, $from) = @_;
+    my @w = @$w;
     my $program = basename($w[0]);
     return (join(' ', @w[1 .. $#w]), 1) if $program eq 'eval' && @w > 1;
-    return unless $program =~ /^(?:ba|z|da|k|mk)?sh$/;
-    my $c = 0;
+    return unless $program =~ $SHELL;
+    my ($c, @stdin) = (0);
     for (my $j = 1; $j < @w; $j++) {
         my $arg = $w[$j];
+        if ($kinds->[$j] eq 'h') { push @stdin, $arg; next }          # <<< 'text'
+        next if $kinds->[$j] eq 'r';                                   # 2>&1, <file
         if ($arg =~ /^[-+][oO]$/ || $arg =~ /^--(?:rcfile|init-file)$/) { $j++; next }   # take a value
         next if $arg eq '--' || $arg =~ /^--/;
-        if ($arg =~ /^[-+][A-Za-z]+$/) { $c = 1 if $arg =~ /^-[A-Za-z]*c/; next }
-        return $c ? ($arg, 0) : ();
+        if ($arg =~ /^[-+][A-Za-z]+$/) {
+            $c = 1 if $arg =~ /^-[A-Za-z]*c/;
+            last if $arg =~ /^-[A-Za-z]*s/;                          # -s: the rest are arguments
+            next;
+        }
+        return $c ? ($arg, 0) : ();                                    # the string, or a script file
     }
-    return;
+    return if $c;
+    push @stdin, $heredoc if length($heredoc // '');
+    if ($from && @{ $from->{words} } && basename($from->{words}[0]) =~ /^(?:echo|printf)$/) {
+        push @stdin, join ' ', @{ $from->{words} }[1 .. $#{ $from->{words} }];
+    }
+    return @stdin ? (join("\n", @stdin), 0) : ();
 }
 
 # A nested command whose program only the shell knows, such as eval "$GIT commit", and whose
-# text names a commit or a PR. The commit and PR hooks cannot check it, so they block it.
-sub hidden_commit {
-    my ($cmd) = @_;
-    return $cmd->{nested} && $cmd->{expands}[0] && join(' ', @{ $cmd->{words} }) =~ /\bcommit\b|\bpr\s+create\b/;
+# other words match $what, such as commit or push as whole words. A hook that cannot check it
+# blocks it.
+sub hidden_command {
+    my ($cmd, $what) = @_;
+    my @w = @{ $cmd->{words} };
+    return $cmd->{nested} && $cmd->{expands}[0] && join(' ', '', @w[1 .. $#w], '') =~ $what;
 }
 
 sub same { my ($x, $y) = @_; return defined $x ? defined $y && $x eq $y : !defined $y }

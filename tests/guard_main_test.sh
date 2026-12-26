@@ -211,6 +211,18 @@ expect 0 "eval of pyenv init runs on main"               on-main    'eval "$(pye
 expect 0 "eval of ssh-agent runs on main"                on-main    'eval "$(ssh-agent)"'
 expect 0 "an unreadable program that does not commit runs" on-main  'eval "$TOOL status"'
 
+# Review findings on the nested-shell change.
+expect 0 "a pre-commit run from a variable path runs"    on-main    "bash -c '\$HOME/.local/bin/pre-commit run --all-files'"
+expect 2 "an unreadable program that pushes is blocked"  on-main    'eval "$GIT push origin main"'
+expect 2 "a cd inside eval carries to the next command"  not-a-repo "eval cd $tmp/on-main; git commit -m x"
+expect 2 "a quoted \$( ) sees the shell's variables"      not-a-repo "R=$tmp/on-main; x=\"\$(cd \$R && git commit -m x)\""
+expect 2 "/usr/bin/env git commit is blocked"            on-main    '/usr/bin/env git commit -m x'
+expect 2 "/usr/bin/env bash -c commit is blocked"        on-main    "/usr/bin/env bash -c 'git commit -m x'"
+expect 2 "a heredoc to bash that commits is blocked"     on-main    $'bash <<\'EOF\'\ngit commit -m x\nEOF'
+expect 2 "a here-string to sh that commits is blocked"   on-main    "sh <<< 'git commit -m x'"
+expect 2 "echo piped to bash that commits is blocked"    on-main    "echo 'git commit -m x' | bash"
+expect 0 "bash running a script file runs"               on-main    'bash scripts/check.sh'
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

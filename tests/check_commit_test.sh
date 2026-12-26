@@ -88,6 +88,9 @@ fresh n1; expect 2 "a bad subject inside bash -c is blocked"  "bash -c 'git comm
 fresh n2; expect 2 "a bad subject after eval is blocked"      "eval 'git commit -m \"add stuff\"'"
 fresh n3; expect 2 "an unreadable program that commits is blocked" 'eval "$GIT commit -m x"'
 
+fresh n4; expect 0 "a pre-commit hook from a variable path runs" "bash -c '\$VENV/bin/pre-commit run'"
+fresh n5; expect 2 "an unreadable program that edits a PR is blocked" "bash -c '\"\$GH\" pr edit 3 --title bad'"
+
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
 

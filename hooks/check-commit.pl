@@ -34,7 +34,7 @@ for my $cmd (BashCommand::commands($command, $cwd)) {
     my @w = @{ $cmd->{words} };
     block("cannot tell what \"$w[0]\" runs inside eval, sh -c or \$( )",
           "Its name comes from a value only the shell knows. Run git or gh by name, as its own command.")
-        if BashCommand::hidden_commit($cmd);
+        if BashCommand::hidden_command($cmd, qr/ (?:commit|pr (?:create|edit|merge)) /);
     if (BashCommand::is_git($cmd)) {
         my $git = BashCommand::git_parts($cmd);
         check_commit($cmd, $git) if ($git->{sub} // '') eq 'commit';

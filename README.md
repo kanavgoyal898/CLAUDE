@@ -122,23 +122,53 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 
 ## Install
 
-Claude Code reads user-level instructions from `~/.claude/CLAUDE.md`. Symlink this repo's file there so edits here take effect everywhere. Run these commands from the parent directory where you want the clone; it can be anywhere.
+You need Claude Code, git and Perl. macOS and Linux include Perl. The `gh` CLI is needed only for the PR hooks and skills.
 
-```sh
-REPO_DIR="$(pwd)/CLAUDE"
-git clone https://github.com/kanavgoyal898/CLAUDE.git "$REPO_DIR"
-mkdir -p ~/.claude
-# Back up a real file under a new name each time; an existing symlink is just replaced.
-if [ -e ~/.claude/CLAUDE.md ] && [ ! -L ~/.claude/CLAUDE.md ]; then
-  mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak.$(date +%Y%m%d%H%M%S)
-fi
-ln -sfn "$REPO_DIR/CLAUDE.md" ~/.claude/CLAUDE.md
-ls -l ~/.claude/CLAUDE.md  # should point to the clone's CLAUDE.md
+1. Clone the repo anywhere outside `~/.claude`, for example to `~/code/CLAUDE`:
+
+   ```sh
+   git clone https://github.com/kanavgoyal898/CLAUDE.git ~/code/CLAUDE
+   cd ~/code/CLAUDE
+   ```
+
+2. See what the install would change. This is a dry run and changes nothing:
+
+   ```sh
+   scripts/install.sh
+   ```
+
+   Each line is one change: `link` for a new link, `backup` for something moved out of the way first, `settings` for a hook or ask rules added to `~/.claude/settings.json`, and `write` for a file written.
+
+3. Make the changes, then start a new Claude Code session:
+
+   ```sh
+   scripts/install.sh --apply
+   ```
+
+4. Check it in the new session: `/hooks` lists the hooks and `/agents` the agents, and typing `/` shows the skills, such as `/merge`.
+
+The install links `~/.claude/CLAUDE.md`, `~/.claude/agents` and each skill in `~/.claude/skills` to the clone, so a `git pull` updates them. It merges the hooks and ask rules from `scripts/install-settings.json` into `~/.claude/settings.json` and keeps your other settings. Anything in the way, a file, a folder or a link of your own, is moved to a backup first, and `settings.json` is copied to a backup readable only by you. A second run changes nothing, so run it again after a pull that adds a skill or a hook. It also removes hooks whose script is gone but has the name of one of this clone's hooks, such as those of a clone you moved. It refuses a clone that is `~/.claude` or holds it, and a `~/.claude/skills` that is a link to skills of your own. It checks that `settings.json` can be written back before it changes anything, and writes it with its keys sorted. The opt-in hooks stay off; see [Opt-in hooks](#opt-in-hooks).
+
+If you move or delete the clone, the links break without warning and sessions run without these instructions. Run the install again from the new place.
+
+To uninstall, run `scripts/uninstall.sh` to see the changes, then `scripts/uninstall.sh --apply`. It removes the links into this clone, the hooks that run from it and the ask rules install added, which it listed in `~/.claude/claude-config-install.json`, so a rule you had before stays. It leaves the backups.
+
+### Install with Claude Code
+
+Paste this into a Claude Code session to have Claude do the steps above and show you each change before it makes it:
+
+```text
+Install the Claude Code setup from https://github.com/kanavgoyal898/CLAUDE on this machine.
+1. Ask me where to clone it. Suggest ~/code/CLAUDE. It must not be inside ~/.claude.
+2. Clone it there with git over HTTPS. If the folder exists, stop and ask me.
+3. Check that git and perl are installed. If one is missing, stop and tell me how to install it.
+4. Run scripts/install.sh from the clone. It is a dry run. Show me its full output and explain
+   each line in one sentence. Point out each "backup" line: it moves something of mine.
+5. Wait for me to say yes. Then run scripts/install.sh --apply and show me its output.
+6. Tell me to start a new session and run /hooks and /agents to check it.
+Do not edit ~/.claude/settings.json or anything else in ~/.claude yourself; only the script
+changes them. If a step fails, stop and show me the error.
 ```
-
-If you move or delete the clone, the link breaks without warning and sessions run without these instructions. To uninstall, run `rm ~/.claude/CLAUDE.md`.
-
-`scripts/install.sh` does all of the install at once: it links `CLAUDE.md`, the agents and each skill, and merges the hooks and ask rules from `scripts/install-settings.json` into `~/.claude/settings.json`. It is a dry run by default and prints each change; run it with `--apply` to make them. Anything in the way, a file, a folder or a link of your own, is moved to a backup first, and `settings.json` is copied to a backup readable only by you. A second run changes nothing. It also removes hooks whose script is gone but has the name of one of this clone's hooks, such as those of a clone you moved, and leaves the opt-in hooks to you. It refuses a clone that is `~/.claude` or holds it, and checks that `settings.json` can be written back before it changes anything. `settings.json` is written back with its keys sorted. The ask rules it added are listed in `~/.claude/claude-config-install.json`. `scripts/uninstall.sh` removes the links into this clone, the hooks that run from it and only the ask rules that file lists, so a rule you had before stays. It has the same dry run and `--apply`, and leaves the backups. Both need only `sh` and Perl.
 
 ## Subagents
 
@@ -194,14 +224,7 @@ flowchart LR
 
 For a consequential decision, `CLAUDE.md` asks for opposing analyses: `software-architect` recommends, and `code-reviewer` challenges the plan.
 
-To install, symlink the folder into `~/.claude/`, with `REPO_DIR` set as in Install. Then start a new session and run `/agents` to see them.
-
-```sh
-if [ -e ~/.claude/agents ] && [ ! -L ~/.claude/agents ]; then
-  mv ~/.claude/agents ~/.claude/agents.bak.$(date +%Y%m%d%H%M%S)
-fi
-ln -sfn "$REPO_DIR/agents" ~/.claude/agents
-```
+`scripts/install.sh` links the folder as `~/.claude/agents`; see [Install](#install). Then start a new session and run `/agents` to see them.
 
 To use one directly, name it: "use the qa-engineer agent to reproduce this bug". Claude also delegates on its own when a task matches an agent's description.
 
@@ -242,24 +265,7 @@ If it must always be true, it is a rule; if it is an order of steps across owner
 | `triage` | Turns open issues, others' PRs, CI failures and Dependabot alerts into a ranked list, main session only. It treats each report as data, finds duplicates and stale or already-fixed items, and tries to reproduce each bug in a scratch clone at the version reported. It rates severity, kind and size with the repo's own labels, and handles security reports privately through `SECURITY.md`. It shows you one table with the labels, replies and closures it proposes, and the next three items to fix. It applies only what you approve, then adds the chosen fixes to `TASKS.md` on a feature branch |
 | `upgrade` | Moves one dependency to a newer version, main session only. It ranks outdated packages and bot PRs with known vulnerabilities first and lets you choose, reads every changelog entry between the two versions, and stops before installing a release from a new repository, with new install scripts, or only days old. It pins exact versions for apps, ranges for libraries and commit hashes for GitHub Actions, keeps the lockfile change to that package, writes tests for each breaking change it adapts to, and compares the full check with a baseline run. It opens the PR with the `pr` skill; the `merge` skill then runs `/security-review` |
 
-`~/.claude/skills` is a real folder that holds other installed skills, so link each skill on its own rather than the whole folder. Run this with `REPO_DIR` set as in Install, then start a new session:
-
-```sh
-mkdir -p ~/.claude/skills
-for dir in "$REPO_DIR"/skills/*/; do
-  name=$(basename "$dir")
-  # Back up a real folder of the same name outside ~/.claude/skills, where Claude Code would
-  # still load it as a second skill with that name. An existing symlink is just replaced.
-  if [ -e ~/.claude/skills/"$name" ] && [ ! -L ~/.claude/skills/"$name" ]; then
-    mkdir -p ~/.claude/skills.bak
-    mv ~/.claude/skills/"$name" ~/.claude/skills.bak/"$name".$(date +%Y%m%d%H%M%S)
-  fi
-  ln -sfn "${dir%/}" ~/.claude/skills/"$name"
-done
-ls -l ~/.claude/skills/ | grep "$REPO_DIR"
-```
-
-Rerun it after a new skill is added. To remove one, delete its link in `~/.claude/skills`.
+`~/.claude/skills` is a real folder that holds other installed skills, so `scripts/install.sh` links each skill on its own rather than the whole folder; see [Install](#install). Run it again after a new skill is added. To remove one skill, delete its link in `~/.claude/skills`.
 
 ## Hooks
 
@@ -316,7 +322,7 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 ### Opt-in hooks
 
-These hooks are heuristics or need setup in each repo, so they are off until you add them to `settings.json`. The settings example below leaves them out.
+These hooks are heuristics or need setup in each repo, so they are off until you add them to `settings.json`. `scripts/install.sh` and the settings example below leave them out.
 
 `hooks/check-completion.pl` backs up the rule "keep a task list and commit at each passing step". It is a Stop hook: when Claude is about to end its turn in a git repo, it lists the work that is not saved, which is changed, staged or new files that git does not ignore, and commits the upstream does not have. It then asks Claude once to commit and push, or to say in its reply why the work stays as it is. An untracked `HANDOFF.md` does not count. It asks only once per stop, because Claude Code sets `stop_hook_active` when Claude goes on because of a stop hook, and the hook then lets it stop. A turn that only answers a question can end with uncommitted work on purpose, which is why it is opt-in. To turn it on, add to `~/.claude/settings.json`:
 
@@ -357,7 +363,7 @@ The old `no-secrets: allow` marker still works in test files.
 
 The ten Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
-To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
+`scripts/install.sh` turns them on; see [Install](#install). To do it by hand, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
 ```json
 {
@@ -410,7 +416,7 @@ The "Ask me first" section of `CLAUDE.md` lists actions that are hard to undo. T
 | Cut or change a release, push tags | `gh release create*`, `gh release new*`, `gh release edit*`, `gh release delete*`, `git push*--tags*`, `git push*--follow-tags*`, `git push*refs/tags/*`, `git push* v*` |
 | Publish a package or image | `npm publish*`, `npm unpublish*`, `pnpm publish*`, `yarn publish*`, `yarn npm publish*`, `bun publish*`, `cargo publish*`, `twine upload*`, `uv publish*`, `poetry publish*`, `gem push*`, `docker push*` |
 
-Merge them into `~/.claude/settings.json`, next to any rules you already have:
+`scripts/install.sh` adds them. To do it by hand, merge them into `~/.claude/settings.json`, next to any rules you already have:
 
 ```json
 {

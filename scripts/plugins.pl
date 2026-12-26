@@ -15,14 +15,17 @@ use warnings;
 use File::Basename qw(dirname);
 use File::Copy qw(copy);
 use File::Path qw(make_path remove_tree);
+use File::Temp;
 use FindBin qw($RealBin);
 use JSON::PP;
+use POSIX qw(_exit);
 use lib "$RealBin/lib";
 use AnthropicPlugins qw(catalog_repos config_dir known_catalogs own_plugins read_json);
 
 my $LABEL  = 'com.claude-config.plugins';
 my %WEEKLY = (Weekday => 1, Hour => 11, Minute => 17);   # a Mac asleep then runs it on waking
 my @USER   = qw(--scope user);                           # never a project's own install
+my $TIMEOUT = $ENV{CLAUDE_PLUGINS_TIMEOUT} || 300;           # seconds for one claude command
 
 my %opt;
 for (@ARGV) {
@@ -36,6 +39,7 @@ my $state_file = config_dir() . '/claude-plugins-state.json';   # { id => "insta
 my $job_dir    = config_dir() . "/plugins-job";
 my $plist      = "$ENV{HOME}/Library/LaunchAgents/$LABEL.plist";
 my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
+$| = 1;      # so the log shows how far a run got
 my (@failed, @new, @still_on);
 
 if ($opt{schedule})   { schedule();   exit 0 }
@@ -162,17 +166,24 @@ sub failed {
     return 0;
 }
 
-# Runs a command without a shell. Returns (succeeded, its output), with errors when asked.
+# Runs a command without a shell. Returns (succeeded, its output), with errors when asked. The
+# output goes to a file: under launchd, `claude plugin list` hangs when it writes to a pipe.
 sub capture {
     my ($with_errors, @command) = @_;
-    my $pid = open(my $out, '-|') // die "Cannot fork: $!\n";
+    my $file = File::Temp->new;
+    my $pid = fork // die "Cannot fork: $!\n";
     if (!$pid) {
         open STDIN, '<', '/dev/null';
+        open STDOUT, '>&', $file;
         open STDERR, '>&', \*STDOUT if $with_errors;
-        exec { $command[0] } @command or do { print "cannot run $command[0]: $!"; exit 127 };
+        exec { $command[0] } @command or do { print STDERR "cannot run $command[0]: $!\n"; _exit(127) };
     }
-    my $text = do { local $/; <$out> } // '';
-    return (close($out), $text);
+    my $late = !eval { local $SIG{ALRM} = sub { die "late\n" }; alarm $TIMEOUT; waitpid $pid, 0; alarm 0; 1 };
+    my $status = $?;
+    if ($late) { kill 'KILL', $pid; waitpid $pid, 0; return (0, "no answer after $TIMEOUT seconds") }
+    open my $in, '<:raw', $file->filename or die "Cannot read the output of $command[0]: $!\n";
+    my $text = do { local $/; <$in> } // '';
+    return ($status == 0, $text);
 }
 
 sub notify {

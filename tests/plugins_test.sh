@@ -17,7 +17,7 @@ check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
 state="$HOME/.claude/claude-plugins-state.json"
 HAVE='[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]'
 # reset [list]: forget earlier runs and start from these plugins.
-reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
+reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/hang" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
 is()    { [ "$(ID="$1" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) { print $_->{enabled} ? "on" : "off" if $_->{id} eq $ENV{ID} && $_->{scope} eq "user" }' "$FAKE/list.json")" = "$2" ]; }
 run()   { : > "$CALLS"; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
@@ -25,6 +25,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
 # and turns on dependencies, and disabling a plugin that is off is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
+#   hang: these commands never finish in time.
 #   partial: installs only the dependencies, then exits 1.
 #   deps: "<id> <dependency id>" lines.           nolist: `plugin list` fails.
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
@@ -36,6 +37,8 @@ sub load { local $/; open my $h, '<', "$ENV{FAKE}/list.json"; decode_json(<$h>) 
 sub store { open my $h, '>', "$ENV{FAKE}/list.json"; print $h encode_json($_[0]) }
 sub refuse { print STDERR "$_[0]\n"; exit 1 }
 open my $calls, '>>', $ENV{CALLS}; print $calls "$cmd\n"; close $calls;
+if (grep { $_ eq $cmd } lines_of("hang")) { sleep 20; exit 0 }
+refuse("stdout is a pipe") if -p STDOUT && $ARGV[1] eq "list" && $ENV{NOPIPE};
 if ($cmd eq 'plugin list --json') { print STDERR "a warning\n"; exit 1 if -e "$ENV{FAKE}/nolist"; print encode_json(load()); exit 0 }
 refuse('it broke') if grep { $_ eq $cmd } lines_of('fail');
 if ($ARGV[1] eq 'marketplace') { system 'cp', "$ENV{FAKE}/known-after.json", "$ENV{HOME}/.claude/plugins/known_marketplaces.json" if $ARGV[2] eq 'add'; exit 0 }
@@ -149,6 +152,10 @@ echo '[]' > "$FAKE/list.json"; run --apply
 check "one you uninstall stays away"            'is $N ""'
 reset "[{\"id\":\"$N\",\"scope\":\"project\",\"enabled\":true}]"; run --apply
 check "a project's own install does not count"  'is $N off'
+reset; NOPIPE=1 run --apply
+check "claude never writes the list to a pipe"  '[ "$got" -eq 0 ] && is $N off'   # it hangs under launchd
+reset; echo "plugin update --scope user $H" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply --notify
+check "a command that hangs is stopped and reported" '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "FAILED.*$H.*no answer after 1 seconds" && is $N off'
 reset; touch "$FAKE/nolist"; run --apply --notify
 check "a run that dies still notifies"          '[ "$got" -eq 1 ] && grep -q "^osascript" "$CALLS"'
 reset; echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify

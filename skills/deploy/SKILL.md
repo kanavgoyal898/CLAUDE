@@ -10,8 +10,9 @@ Put one known, tested commit into an environment, prove it works there, and keep
 Main session only. A subagent that loads this skill stops and reports.
 
 A deploy changes a shared environment, so nothing in this skill runs against one until the user
-approves that environment's plan. That approval is the gate: no hook or ask rule stops a deploy
-command yet. Never deploy a commit that is not on the default branch, or whose checks are not
+approves that environment's plan. That approval is the gate. The `ask-production` hook also asks
+before common deploy commands, but it reads only the command text, so it is a backstop, not the
+gate. Never deploy a commit that is not on the default branch, or whose checks are not
 green. Never put a secret in a command, a log or the plan.
 
 ## 1. Find how the repo deploys

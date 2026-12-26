@@ -38,7 +38,8 @@ Each kind has a naming rule, and `scripts/check.sh` fails on a name that breaks 
 | `offer-handoff.pl` | Session start | Points a new session to an untracked `HANDOFF.md` at the repo root |
 | `restore-context.pl` | Session start after a compaction | Puts the branch, last commit, uncommitted files and handoff back in context; in an autopilot run, says to hand off and end the session |
 | `require-log.pl` | Before each Bash command | Blocks `gh pr create` when the repo has a `LOG.md` and the branch does not change it |
-| `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, and the policy reading and ask decision for the three ask hooks |
+| `require-lockfile.pl` | Before each Bash command | Blocks `gh pr create` when the branch changes a manifest's dependencies but not the lockfile the repo commits for it |
+| `lib/BashCommand.pm`, `lib/ChangeScan.pm`, `lib/AskPolicy.pm`, `lib/PrRange.pm` | None (shared code) | Command parsing for the Bash hooks, the scan of commits and `gh` text for the content hooks, the policy reading and ask decision for the three ask hooks, and the base and branch of a PR for the require hooks |
 
 ### Skill list
 
@@ -302,6 +303,10 @@ It reads the message from `-m`, `-F <file>`, `-F -` with a heredoc, and `$(cat <
 
 `hooks/require-log.pl` backs up the rule "a dated `LOG.md` entry in each PR a session opens". It blocks `gh pr create` in a repo that has a `LOG.md` at the PR's head when the branch's commits since its base do not change it. The base is `--base` or `-B` when given, otherwise the default branch that `origin/HEAD` names, then `main` or `master`; it compares against the remote copy when there is one. `--head` or `-H` picks the branch, with an `owner:` prefix allowed. Both flags work as a separate word, after `=`, or attached, as in `-Bmain`. An entry that is not committed does not count, and the message says so. It runs git from the repo root, so a subfolder works. When it cannot tell which repo the command runs in, it blocks, as the other hooks do. It is a backstop otherwise: when it cannot tell the base or the branch, it lets the command run. The `pr` skill writes the entry.
 
+`hooks/require-lockfile.pl` backs up the rule "both commit the lockfile". Before `gh pr create`, it compares the branch with its base, found the same way as for `require-log.pl`. It blocks when a manifest's dependencies change but the lockfile the repo already commits for it does not, and names the command that updates it. The manifests are `package.json` (with `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock` or `bun.lock`), `composer.json`, `pyproject.toml` (with `uv.lock`, `poetry.lock` or `pdm.lock`), `Cargo.toml`, `Pipfile`, `Gemfile` and `go.mod` (with `go.sum`). The lockfile may sit in the manifest's folder or one above it, as a workspace root's does. Only a dependency change counts: the dependency keys of a JSON manifest, the dependency tables and `[project]` dependency arrays of a TOML one, any line of a `Gemfile`, and the require and replace lines of `go.mod`. So a new script in `package.json` or a ruff setting in `pyproject.toml` runs. A repo that commits no lockfile has nothing to back up, and runs.
+
+`hooks/lib/PrRange.pm` holds what `require-log.pl` and `require-lockfile.pl` share: it finds the repo, the PR's branch, the base it merges into and the commit where the branch left it.
+
 The hooks were renamed to the verb-object rule in [Names](#names). If your `settings.json` still names an old file, that hook is off without a warning, because Claude Code blocks only on exit code 2 and a missing file exits 127. Update the paths:
 
 | Old name | New name |
@@ -315,7 +320,7 @@ The hooks were renamed to the verb-object rule in [Names](#names). If your `sett
 
 The old `no-secrets: allow` marker still works in test files.
 
-The seven Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
+The eight Bash hooks share their command parsing in `hooks/lib/BashCommand.pm`. The two content hooks share the scan of commits and `gh` text in `hooks/lib/ChangeScan.pm`. They need only Perl, which macOS and Linux include.
 
 To turn them on, add this to `~/.claude/settings.json`, using the absolute path of your clone, then run `/hooks` once or start a new session:
 
@@ -332,7 +337,8 @@ To turn them on, add this to `~/.claude/settings.json`, using the absolute path 
           { "type": "command", "command": "/path/to/CLAUDE/hooks/block-emoji.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/block-secrets.pl" },
           { "type": "command", "command": "/path/to/CLAUDE/hooks/check-commit.pl" },
-          { "type": "command", "command": "/path/to/CLAUDE/hooks/require-log.pl" }
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/require-log.pl" },
+          { "type": "command", "command": "/path/to/CLAUDE/hooks/require-lockfile.pl" }
         ]
       },
       {

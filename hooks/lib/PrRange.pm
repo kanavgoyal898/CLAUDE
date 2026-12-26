@@ -36,7 +36,7 @@ sub create_args {
     return @{ $cmd->{words} }[$start .. $#{ $cmd->{words} }];
 }
 
-# The PR as { where => [git args], top, head, base_ref, fork }, or undef when there is no
+# The PR as { where => [git args], head, base_ref, fork }, or undef when there is no
 # repo, branch or base to compare. A folder the hook cannot know blocks, as the other hooks do;
 # hook names the hook and what the thing it cannot check.
 sub range {
@@ -60,7 +60,7 @@ sub range {
     return unless defined $base_ref;
     my $fork = line(\@where, 'merge-base', $base_ref, $head);
     return unless length $fork;
-    return { where => \@where, top => $top, head => $head, base_ref => $base_ref, fork => $fork };
+    return { where => \@where, head => $head, base_ref => $base_ref, fork => $fork };
 }
 
 # The title, base and head of gh pr create, as { title, base, head }: each as a separate word,

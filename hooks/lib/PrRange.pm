@@ -9,11 +9,31 @@ use File::Basename qw(basename);
 
 my $DEFAULT_BASES = [qw(main master)];
 
-# True for a `gh pr create` command.
+# gh pr create options that take a value, short and long, so a value such as a body that
+# starts with -t is never read as another option. The ones the hooks read are named.
+my %VALUE_OPTS = (
+    '-t' => 'title', '--title' => 'title', '-B' => 'base', '--base' => 'base', '-H' => 'head', '--head' => 'head',
+    map { $_ => '' } qw(-b --body -F --body-file -a --assignee -l --label -m --milestone -p --project
+                        -r --reviewer -T --template -R --repo --recover),
+);
+
+# For a `gh pr create` command, or its alias `gh pr new`, the index of its first option;
+# otherwise 0. gh's -R or --repo may come before pr.
 sub is_create {
     my ($cmd) = @_;
     my @w = @{ $cmd->{words} };
-    return @w >= 3 && basename($w[0]) eq 'gh' && $w[1] eq 'pr' && $w[2] eq 'create';
+    return 0 unless @w && basename($w[0]) eq 'gh';
+    my $i = 1;
+    while ($i < @w && $w[$i] =~ /^-/) { $i += $w[$i] =~ /^(?:-R|--repo)$/ ? 2 : 1 }
+    return 0 unless ($w[$i] // '') eq 'pr' && ($w[$i + 1] // '') =~ /^(?:create|new)$/;
+    return $i + 2;
+}
+
+# The options of a gh pr create command, from is_create.
+sub create_args {
+    my ($cmd) = @_;
+    my $start = is_create($cmd) or return ();
+    return @{ $cmd->{words} }[$start .. $#{ $cmd->{words} }];
 }
 
 # The PR as { where => [git args], top, head, base_ref, fork }, or undef when there is no
@@ -33,7 +53,7 @@ sub range {
     return unless length $top;
     # git reads a path relative to the folder it runs in, so run it from the root.
     my @where = ('-C', $top);
-    my ($base, $head) = flags(@{ $cmd->{words} }[3 .. $#{ $cmd->{words} }]);
+    my ($base, $head) = @{ flags(create_args($cmd)) }{qw(base head)};
     $head = 'HEAD' unless defined $head && length $head;
     return unless ref_ok(\@where, $head);
     my $base_ref = base_ref(\@where, $base);
@@ -43,19 +63,27 @@ sub range {
     return { where => \@where, top => $top, head => $head, base_ref => $base_ref, fork => $fork };
 }
 
-# The --base and --head values of gh pr create: as a separate word, after =, or attached to -B or -H.
+# The title, base and head of gh pr create, as { title, base, head }: each as a separate word,
+# after =, or attached to its short option, as in -Bmain or -t=x. Every value-taking option
+# skips its value, so `--body "-t docs"` sets no title. The last one given wins, as in gh.
 sub flags {
     my @args = @_;
-    my ($base, $head);
+    my %got;
     while (@args) {
         my $arg = shift @args;
-        if    ($arg eq '--base' || $arg eq '-B') { $base = shift @args }
-        elsif ($arg =~ /^(?:--base=|-B=?)(.+)$/s) { $base = $1 }   # --base=x, -Bx, -B=x
-        elsif ($arg eq '--head' || $arg eq '-H') { $head = shift @args }
-        elsif ($arg =~ /^(?:--head=|-H=?)(.+)$/s) { $head = $1 }
+        last if $arg eq '--';
+        if (exists $VALUE_OPTS{$arg}) {
+            my $value = shift @args;
+            $got{ $VALUE_OPTS{$arg} } = $value if length $VALUE_OPTS{$arg};
+        } elsif ($arg =~ /^(--[a-z-]+)=(.*)$/s && exists $VALUE_OPTS{$1}) {
+            $got{ $VALUE_OPTS{$1} } = $2 if length $VALUE_OPTS{$1};
+        } elsif ($arg =~ /^(-[a-zA-Z])=?(.+)$/s && exists $VALUE_OPTS{$1}) {
+            $got{ $VALUE_OPTS{$1} } = $2 if length $VALUE_OPTS{$1};
+        }
     }
-    $head =~ s/^[^:]+:// if defined $head;              # owner:branch -> branch
-    return ($base, $head);
+    delete $got{''};
+    $got{head} =~ s/^[^:]+:// if defined $got{head};     # owner:branch -> branch
+    return \%got;
 }
 
 # The ref to compare against: the remote copy of the base when there is one, since that is

@@ -16,9 +16,10 @@ use PrRange;
 use File::Basename qw(basename);
 
 # Files that hold code, by extension, and the paths that hold tests.
-my $CODE = qr/\.(?:pl|pm|sh|bash|zsh|py|js|jsx|ts|tsx|mjs|cjs|go|rs|rb|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|php|scala|ex|exs|erl|clj|lua|dart|vue|svelte|sql)$/i;
-my $TEST = qr{(?:^|/)(?:tests?|__tests__|specs?|testing)/|(?:^|/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$|_test\.[^/]+$}i;
-my $NEEDS_TESTS = qr/^(?:feat|fix)(?:\([^)]*\))?!?:/;
+my $CODE = qr/\.(?:pl|pm|t|sh|bash|zsh|py|js|jsx|ts|tsx|mjs|cjs|go|rs|rb|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|php|scala|ex|exs|erl|clj|lua|dart|vue|svelte|sql)$/i;
+# A test file is a code file in a test folder, or one named the way test runners collect them.
+my $TEST = qr{(?:^|/)(?:tests?|t|__tests__|specs?|testing|e2e)/|(?:^|/)test_[^/]*$|[._](?:test|spec|cy)\.[^/]+$|_unittest\.[^/]+$|[a-z0-9]Tests?\.[^/]+$};
+my $NEEDS_TESTS = qr/^(?:feat|fix)(?:\([^)]*\))?!?:/i;
 my $MAX_SHOWN = 5;                                  # code files named in the message
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
@@ -31,15 +32,19 @@ sub check {
     my ($cmd) = @_;
     my $pr = PrRange::range($cmd, 'require-tests', 'tests') or return;
     my ($where, $head, $base_ref, $fork) = @$pr{qw(where head base_ref fork)};
-    my $log = BashCommand::git_out($where, 'log', '--format=%B%x00', "$fork..$head");
-    return if $log =~ /^No-Tests:[ \t]*\S/m;
-    my $title = title(@{ $cmd->{words} }[3 .. $#{ $cmd->{words} }]);
-    my @types = defined $title ? ($title) : map { (split /\n/, $_)[0] // '' } split /\0\n?/, $log;
+    # Only a real trailer counts, not a body line that happens to start with No-Tests:.
+    my $exempt = BashCommand::git_out($where, 'log', '--format=%(trailers:key=No-Tests,valueonly)', "$fork..$head");
+    return if $exempt =~ /\S/;
+    my $title = PrRange::flags(PrRange::create_args($cmd))->{title};
+    # A title the shell builds, such as "$(git log -1 --format=%s)", is unknown here.
+    my $known = defined $title && length $title && $title !~ /\$/;
+    my @types = $known ? ($title)
+                       : split /\n/, BashCommand::git_out($where, 'log', '--format=%s', "$fork..$head");
     return unless grep { /$NEEDS_TESTS/ } @types;
 
     my @files = grep { length } split /\0/,
         BashCommand::git_out($where, 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', $fork, $head);
-    return if grep { /$TEST/ } @files;
+    return if grep { /$TEST/ && /$CODE/ } @files;
     my @code = grep { /$CODE/ } @files;
     return unless @code;
     my $shown = join ', ', @code[0 .. ($#code < $MAX_SHOWN - 1 ? $#code : $MAX_SHOWN - 1)];
@@ -50,16 +55,4 @@ sub check {
         "then run gh pr create again. If no test can cover it, add a commit with the trailer\n",
         "No-Tests: <reason>, and say why in the PR's Known limits.\n";
     exit 2;
-}
-
-# The --title value of gh pr create: as a separate word, after =, or attached to -t.
-sub title {
-    my @args = @_;
-    my $title;
-    while (@args) {
-        my $arg = shift @args;
-        if    ($arg eq '--title' || $arg eq '-t') { $title = shift @args }
-        elsif ($arg =~ /^(?:--title=|-t=?)(.+)$/s) { $title = $1 }
-    }
-    return $title;
 }

@@ -55,6 +55,24 @@ expect 2 "a feat title blocks a chore commit"        'chore: x'     "$code" 'gh 
 expect 0 "a docs title runs over a feat commit"      'feat: x'      "$code" 'gh pr create -t "docs: x" -b y'
 expect 2 "a -t= title is read"                       'chore: x'     "$code" 'gh pr create -t=fix:\ x -b y'
 
+# Forms found in review.
+expect 2 "a doc in a specs folder is not a test"     'feat: x'      "$code; mkdir -p docs/specs; printf 'x\n' > docs/specs/design.md"
+expect 2 "a fixture in tests is not a test"          'feat: x'      "$code; mkdir -p tests/fixtures; printf '{}\n' > tests/fixtures/a.json"
+expect 2 "a body starting with -t is not the title"  'feat: x'      "$code" 'gh pr create --title "feat: x" --body "-t docs"'
+expect 2 "an empty title falls back to the commits"  'feat: x'      "$code" 'gh pr create --title "" --body y'
+expect 2 "a run-test.sh helper is not a test"        'fix: x'       "$code; mkdir -p scripts; printf 'x\n' > scripts/run-test.sh"
+
+# Forms found in the security review.
+expect 2 "gh pr new is checked too"                  'feat: x'      "$code" 'gh pr new --fill'
+expect 2 "gh -R repo pr create is checked too"       'feat: x'      "$code" 'gh -R o/r pr create --fill'
+expect 2 "No-Tests in a body line is not a trailer"  $'feat: x\n\nNo-Tests: means skip, we used to say\n\nSigned-off-by: t <t@example.invalid>' "$code"
+expect 0 "a Perl t/ test counts"                     'feat: x'      "printf 'x\n' > lib.pm; mkdir -p t; printf 'x\n' > t/app.t"
+expect 0 "a FooTest.java counts"                     'fix: x'       "printf 'x\n' > Foo.java; printf 'x\n' > FooTest.java"
+expect 0 "a Cypress test counts"                     'feat: x'      "printf 'x\n' > src/a.ts; mkdir -p cypress/e2e; printf 'x\n' > cypress/e2e/a.cy.ts"
+expect 0 "a C++ unittest counts"                     'fix: x'       "printf 'x\n' > foo.cc; printf 'x\n' > foo_unittest.cc"
+expect 2 "a Feat: type in capitals blocks"           'Feat: add x'  "$code"
+expect 2 "a title the shell builds uses the commits" 'feat: x'      "$code" 'gh pr create --title "$(git log -1 --format=%s)" --body y'
+
 # The command and the repo.
 expect 0 "other commands are ignored"                'feat: x'      "$code" 'gh pr list'
 expect 2 "an unknown folder blocks"                  'feat: x'      "$code" 'cd "$(mktemp -d)" && gh pr create --fill' "cannot tell which repo"

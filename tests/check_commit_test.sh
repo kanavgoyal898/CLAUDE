@@ -78,6 +78,11 @@ fresh g12; expect 0 "other tools are ignored"                 "git commit -m bad
 repo="$tmp/g13"; git init -q -b feat "$repo"
            expect 0 "a repo with no remote runs"              "git commit -m init"
 
+# A quote, an apostrophe or a ) in the body of a "$(cat <<'EOF' ...)" message.
+fresh q1; expect 2 "a bad heredoc subject with quotes is blocked" "$(heredoc $'add "a b"; y\n\n'"$trailer")"
+fresh q2; expect 0 "a good heredoc with quotes runs"              "$(heredoc $'fix: say "hi; there"\n\nIt\'s (now) fine.\n\n'"$trailer")"
+fresh q3; expect 2 "a heredoc with an apostrophe and no trailer is blocked" "$(heredoc $'fix: y\n\nIt\'s "a b" (now) fine.')"
+
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi
 

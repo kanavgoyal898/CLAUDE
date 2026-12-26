@@ -104,20 +104,35 @@ sub add_plugin {
     my ($id, $state) = @_;
     my $before = installed();
     save($state, $id, 'installing');
-    claude(qw(plugin install), @USER, $id);
-    # Look at what is there, whatever install said: it can fail after turning the plugin on, and
-    # it also turns on the plugins this one depends on.
-    return settle($id, $state, $before, installed());
+    my $hung = eval { claude(qw(plugin install), @USER, $id); 1 } ? undef : $@;
+    # Look at what is there, whatever install said: it can fail or hang after turning the plugin
+    # on, and it also turns on the plugins this one depends on.
+    my $now = eval { settle($id, $state, $before, installed()) };
+    if (!$now) {
+        $hung //= $@;
+        $now = installed();
+        push @still_on, grep { $now->{$_} && !$before->{$_} } sort keys %$now;
+    }
+    return $now unless defined $hung;
+    save($state, $id, 'installing') if !exists $now->{$id};    # it may still turn up
+    die $hung;
 }
 
 # Switches off $id and everything else that came on since $before. Returns what is installed.
 sub settle {
     my ($id, $state, $before, $after) = @_;
-    my @woke = grep { $after->{$_} && !$before->{$_} } sort keys %$after;
-    capture(1, 'claude', qw(plugin disable), @USER, $_) for @woke;
-    my $now = @woke ? installed() : $after;
+    my @woke = grep { $after->{$_} && !$before->{$_} } $id, grep { $_ ne $id } sort keys %$after;
+    my ($now, @stuck) = ($after, @woke);
+    # claude refuses to switch off what another plugin that is on needs, so go round again for as
+    # long as that helps.
+    while (@stuck) {
+        my $tried = @stuck;
+        capture(1, 'claude', qw(plugin disable), @USER, $_) for @stuck;
+        $now = installed();
+        @stuck = grep { $now->{$_} } @stuck;
+        last if @stuck == $tried;
+    }
     # One that will not switch off is removed, so it never runs unseen, unless you had it before.
-    my @stuck = grep { $now->{$_} } @woke;
     capture(1, 'claude', qw(plugin uninstall), @USER, $_) for grep { !exists $before->{$_} } @stuck;
     $now = installed() if @stuck;
     for my $one (@stuck) {

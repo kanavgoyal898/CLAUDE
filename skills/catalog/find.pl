@@ -65,7 +65,7 @@ sub frontmatter {
     my ($about) = $head =~ /^description:\s*(.*?)(?=\n\S|\z)/ms;
     $about = '' unless defined $about;
     $about =~ s/^[>|][+-]?\s*//;
-    $about =~ s/[\s\x00-\x1f\x7f]+/ /g;
+    s/[\s\x00-\x1f\x7f-\x9f]+/ /g for $name, $about;
     $about =~ s/^["']|["']\s*$//g;
     return ($name, $about);
 }

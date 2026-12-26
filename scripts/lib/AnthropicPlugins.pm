@@ -31,7 +31,10 @@ sub known_catalogs {
     my $all = -e $file ? read_json($file) : {};
     my %by_repo;
     for my $name (grep { $_ =~ $NAME } keys %$all) {
-        my $repo = $all->{$name}{source}{repo} // next;
+        my $source = $all->{$name}{source};
+        # One added by its URL has no repo name.
+        my ($from_url) = ($source->{url} // '') =~ m{\Ahttps://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?\z};
+        my $repo = $source->{repo} // $from_url // next;
         $by_repo{$repo} = { repo => $repo, name => $name, dir => $all->{$name}{installLocation} }
             if exists $CATALOGS{$repo};
     }
@@ -48,7 +51,12 @@ sub own_plugins {
         next unless $source =~ m{^\./} && $source !~ m{(?:^|/)\.\.(?:/|$)};
         my $manifest = "$catalog->{dir}/$source/.claude-plugin/plugin.json";
         # The catalog's label wins: a plugin's own file may name the employee who wrote it.
-        my $author = author($plugin) // (-e $manifest ? author(read_json($manifest)) : undef);
+        my $author = author($plugin);
+        if (!defined $author && -e $manifest) {
+            my $own_file = eval { read_json($manifest) };
+            if (!$own_file) { print STDERR "Skipped $name\@$catalog->{name}: its plugin.json cannot be read.\n"; next }
+            $author = author($own_file);
+        }
         $own{"$name\@$catalog->{name}"} = $plugin
             if defined $author ? $author =~ $AUTHOR : $CATALOGS{ $catalog->{repo} };
     }

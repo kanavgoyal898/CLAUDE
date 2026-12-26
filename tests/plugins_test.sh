@@ -17,7 +17,7 @@ check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
 state="$HOME/.claude/claude-plugins-state.json"
 HAVE='[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]'
 # reset [list]: forget earlier runs and start from these plugins.
-reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/hang" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
+reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/hang" "$FAKE/stall" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
 is()    { [ "$(ID="$1" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) { print $_->{enabled} ? "on" : "off" if $_->{id} eq $ENV{ID} && $_->{scope} eq "user" }' "$FAKE/list.json")" = "$2" ]; }
 run()   { : > "$CALLS"; publish; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
@@ -34,9 +34,9 @@ open $o, '>', "$c/settings.json"; print $o encode_json({ enabledPlugins => \%on 
 PUBLISH
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
 # and turns on dependencies, so does updating a plugin that is on, and disabling a plugin that is
-# off is an error.
+# off, or that another one that is on depends on, is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
-#   hang: these commands never finish in time.
+#   hang: these commands never finish in time.   stall: these work, then never finish.
 #   partial: installs only the dependencies, then exits 1.
 #   deps: "<id> <dependency id>" lines.           nolist: the records have a new format.
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
@@ -61,11 +61,15 @@ if ($do eq 'install' || ($do eq 'update' && $it && $it->{enabled})) {
         $have->{enabled} = JSON::PP::true;
     }
 } elsif (!$it) { refuse("$id is not installed")
-} elsif ($do eq 'disable') { refuse("$id is already disabled at user scope") unless $it->{enabled}; $it->{enabled} = JSON::PP::false
+} elsif ($do eq 'disable') { refuse("$id is already disabled at user scope") unless $it->{enabled};
+    for my $line (lines_of('deps')) { my ($parent, $needs) = split ' ', $line;
+        refuse("$id is still required by $parent") if $needs eq $id && grep { $_->{id} eq $parent && $_->{enabled} } @$list }
+    $it->{enabled} = JSON::PP::false
 } elsif ($do eq 'uninstall') { @$list = grep { $_ != $it } @$list }
 @$list = grep { $_->{id} ne $id } @$list if $do eq 'install' && grep { $_ eq $cmd } lines_of('partial');
 store($list);
 refuse('it stopped halfway') if grep { $_ eq $cmd } lines_of('partial');
+sleep 20 if grep { $_ eq $cmd } lines_of('stall');
 refuse('it crashed') if grep { $_ eq $cmd } lines_of('crash');
 FAKE_CLAUDE
 for c in launchctl osascript; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$CALLS"\n' "$c" > "$tmp/bin/$c"; done
@@ -176,11 +180,22 @@ check "and ends the run"                        '! grep -q "$N" "$CALLS" && grep
 reset; echo "plugin install --scope user $N" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply; reset_list="[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]"
 rm "$FAKE/hang"; echo "$reset_list" > "$FAKE/list.json"; run --apply
 check "an install that finished after the time limit is switched off next time" 'is $N off'
+reset; echo "$N helper@other" > "$FAKE/deps"; echo "plugin install --scope user $N" > "$FAKE/stall"; CLAUDE_PLUGINS_TIMEOUT=2 run --apply --notify
+check "an install that hangs after turning plugins on is switched off at once" '[ "$got" -eq 1 ] && is $N off && is helper@other off'
+reset; echo "$N helper@other" > "$FAKE/deps"; echo "plugin install --scope user $N" > "$FAKE/stall"; echo "plugin disable --scope user $N" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=2 run --apply --notify
+check "and is announced as on when that hangs too" 'grep "^osascript" "$CALLS" | grep -q "STILL ON: .*helper@other.*$N"'
 reset; touch "$FAKE/nolist"; run --apply --notify
 check "a run that dies still notifies"          '[ "$got" -eq 1 ] && grep -q "^osascript" "$CALLS"'
 reset; echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify
 check "a broken catalog does not stop the others" '[ "$got" -eq 1 ] && is $N off && grep -q "^osascript" "$CALLS"'
 echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"; reset
+echo '{' > "$m/off/vendored/.claude-plugin/plugin.json"; run
+check "a plugin with a broken file is skipped, not its catalog" 'printf "%s" "$out" | grep -q "install  $N" && printf "%s" "$out" | grep -q "Skipped vendored@"'
+echo '{"name":"vendored","author":{"name":"Acme"}}' > "$m/off/vendored/.claude-plugin/plugin.json"
+perl -MJSON::PP -0777 -i -pe '$_ = decode_json($_); $_->{"anthropic-agent-skills"}{source} = { source => "git", url => "https://github.com/anthropics/skills.git" }; $_->{"claude-plugins-official"}{source} = { source => "git", url => "https://github.com.evil.example/anthropics/claude-plugins-official.git" }; $_ = encode_json($_)' "$HOME/.claude/plugins/known_marketplaces.json"; run
+check "a catalog added by its GitHub URL is known" 'printf "%s" "$out" | grep -q "install  docs@" && ! printf "%s" "$out" | grep -q "add      anthropics/skills"'
+check "a URL on another host is not"            '! printf "%s" "$out" | grep -q "install  $N"'
+cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
 
 rm "$HOME/.claude/plugins/known_marketplaces.json"
 run
@@ -248,6 +263,8 @@ find_skill art
 check "a skill the plugin does not list is left out" '[ "$got" -eq 1 ]'
 find_skill da
 check "find matches the start of a word, not its middle" '[ "$got" -eq 1 ]'
+printf -- '---\nname: es\033[31mc\ndescription: Escape codes\n---\n' > "$p/law/skills/nda/SKILL.md"; find_skill escape
+check "find strips control characters from a name" '[ "$got" -eq 0 ] && ! printf "%s" "$out" | grep -q "$(printf "\033")"'
 find_skill zzz
 check "find says when nothing matches"          '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "No installed Anthropic skill"'
 touch "$FAKE/nolist"; find_skill nda; rm "$FAKE/nolist"

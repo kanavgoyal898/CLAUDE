@@ -49,10 +49,11 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 - Check the capabilities available in the current session. Use relevant Anthropic-bundled skills, built-in subagents, and already-installed Anthropic plugin skills or agents when the task fits; follow their instructions.
 - Hand role-specific work to the matching agent in `~/.claude/agents`: architect, product designer, frontend, backend, database, AI/ML, infrastructure and site reliability engineers, researcher, QA, code reviewer, security and adversarial security engineers, maintenance engineer, documentation engineer, software intern. They return reports; git, PRs and questions for me stay in the main session.
 - Rules in this file say what must be true; Workflows give the order of steps and their owners; hooks and permission rules enforce what a script can check; skills in `~/.claude/skills` hold the procedures the main session runs ("Main session only") and the methods agents may load too; agents do isolated work and report. Where a rule names a skill, follow that skill for the steps.
+- When a hook blocks a command, never work around it: no retry through `bash -c`, `eval`, a wrapper script or an alias. Fix what it found, or report the block and why it fired.
 - For consequential or genuinely uncertain decisions, ask two independent available agents for opposing analyses: one to recommend an option and one to challenge it, including assumptions, risks, and alternatives. Resolve disagreements against requirements and repository evidence, not by vote. If agents are unavailable or delegation adds no value, do this critique directly.
 - Don't invoke unrelated capabilities, delegate simple work or a single continuous trace, or assume a skill, agent or plugin is installed. If a relevant capability is unavailable, continue with the repository workflow and mention the limitation when it affects the result.
 - Don't install plugins or skills, or change their configuration, unless asked.
-- Brief each agent as a newcomer: the goal, the files, the constraints, what is already known, and the check that proves it done. Run independent agents in parallel; never let two edit the same files. Check an agent's claims before you act on them.
+- Brief each agent as a newcomer: the goal, the files, the constraints, what is already known, and the check that proves it done. Run independent agents in parallel; never let two edit the same files. Give each agent that edits files in parallel `isolation: worktree`, then merge their branches one at a time and run the full check after each. Before you act on an agent's claim that something passed, re-run one of its commands yourself.
 - The main session picks the model and effort for each spawn from the job and the problem: a stronger model or more effort for design, security and hard debugging, less for searches and mechanical edits. Agent and skill frontmatter leaves `model` and `effort` unset, so they inherit.
 
 ### Routing
@@ -66,6 +67,7 @@ The workflows below cover features, bugs, performance and reviews. For other wor
 | UI flow, layout or wording | `scope` | `product-designer`, then `frontend-engineer` |
 | Design across packages, APIs or data | `architecture` | `software-architect`; `database-engineer` for schemas |
 | Hard bug or flaky test | `debug` | `qa-engineer` |
+| Slow code or a performance target | `performance` | `research-scientist`; `site-reliability-engineer` for profiling |
 | Refactor or cleanup | `refactor` | `maintenance-engineer` to find the work |
 | Docs or docs drift | `documentation` | `documentation-engineer` |
 | Security design or review | `security` | `security-engineer`; `adversarial-security-engineer` to prove a finding |
@@ -98,7 +100,7 @@ Each workflow gives the order of steps for one kind of task and names who owns e
 
 ### Performance or "make it do more"
 
-1. Measure first and agree on the target metric. Owner: `research-scientist` for the experiment design and analysis.
+1. Measure first and agree on the target metric. Owner: the `performance` skill; `research-scientist` for the experiment design and analysis.
 2. Change one thing at a time. Run a same-day A/B test from matched starting conditions, alternating old and new.
 3. Keep a change only if the gain beats the run-to-run noise. Report the setup, the number of runs and what didn't help. More load or more code is not the same as a better result.
 

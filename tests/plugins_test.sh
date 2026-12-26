@@ -161,7 +161,7 @@ check "one you uninstall stays away"            'is $N ""'
 reset "[{\"id\":\"$N\",\"scope\":\"project\",\"enabled\":true}]"; run --apply
 check "a project's own install does not count"  'is $N off'
 reset; echo "plugin update --scope user $H" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply --notify
-check "a command that hangs is stopped and reported" '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "FAILED.*$H.*no answer after 1 seconds"'
+check "a command that hangs is stopped and reported" '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "FAILED.*$H.*no answer after 1 seconds.*Files & Folders"'
 check "and ends the run"                        '! grep -q "$N" "$CALLS" && grep -q "^osascript" "$CALLS"'
 reset; echo "plugin install --scope user $N" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply; reset_list="[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]"
 rm "$FAKE/hang"; echo "$reset_list" > "$FAKE/list.json"; run --apply
@@ -194,6 +194,9 @@ if [ "$(uname)" = Darwin ]; then
   check "the job can find claude"               'plutil -extract EnvironmentVariables.PATH raw "$plist" | grep -q "$tmp/bin"'
   check "the default job sets no config folder"    '! grep -q CLAUDE_CONFIG_DIR "$plist"'
   check "the job is loaded"                     'grep -q "^launchctl bootstrap gui/" "$CALLS"'
+  mkdir -p "$HOME/Desktop/c"; cp -R "$src/scripts" "$HOME/Desktop/c/"
+  check "a clone in Desktop gets a permission note" '"$HOME/Desktop/c/scripts/plugins.pl" --schedule | grep -q "Files & Folders"'
+  check "other clones do not"                   '! printf "%s" "$out" | grep -q "Files & Folders" || [[ "$src" = */Desktop/* ]]'
   run --schedule
   check "--schedule can run again"              '[ "$got" -eq 0 ]'
   mkdir -p "$tmp/a&b"; CLAUDE_CONFIG_DIR="$tmp/a&b" run --schedule

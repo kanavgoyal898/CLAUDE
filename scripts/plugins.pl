@@ -40,6 +40,8 @@ my $job_dir    = config_dir() . "/plugins-job";
 my $plist      = "$ENV{HOME}/Library/LaunchAgents/$LABEL.plist";
 my $log        = "$ENV{HOME}/Library/Logs/claude-plugins.log";
 $| = 1;      # so the log shows how far a run got
+# ~/.claude links into the clone, so claude needs access to the folder the clone is in.
+my $ACCESS = "allow claude in System Settings > Privacy & Security > Files & Folders";
 my (@failed, @new, @still_on);
 
 if ($opt{schedule})   { schedule();   exit 0 }
@@ -181,7 +183,7 @@ sub capture {
     if ($late) {
         kill 'KILL', -$pid;
         waitpid $pid, 0;
-        die "@command: no answer after $TIMEOUT seconds\n";
+        die "@command: no answer after $TIMEOUT seconds. If your clone is in Desktop, Documents or Downloads, $ACCESS.\n";
     }
     open my $in, '<:raw', $file->filename or die "Cannot read the output of $command[0]: $!\n";
     my $text = do { local $/; <$in> } // '';
@@ -228,6 +230,8 @@ XML
     my ($ok, $why) = capture(1, 'launchctl', 'bootstrap', "gui/$<", $plist);
     die "launchctl could not load $plist: $why\n" unless $ok;
     print "Scheduled every Monday at $WEEKLY{Hour}:$WEEKLY{Minute}. Log: $log\n";
+    print "This clone is in a folder macOS protects. When macOS asks, $ACCESS. Until then the job stops with an error.\n"
+        if $RealBin =~ m{^\Q$ENV{HOME}\E/(?:Desktop|Documents|Downloads)/};
 }
 
 sub string {

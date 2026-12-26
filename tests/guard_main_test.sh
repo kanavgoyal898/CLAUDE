@@ -193,6 +193,45 @@ expect 0 "other tools are ignored"                   on-main    'git commit -m x
 expect 0 "a quoted push inside a heredoc message runs" on-feature $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi; git push origin main; ok"\nEOF\n)"'
 expect 2 "a push after a heredoc message is checked"   on-feature $'git commit -m "$(cat <<\'EOF\'\nfix: say "hi" ok\nEOF\n)" && git push origin main'
 
+# The command inside sh -c, eval and a quoted $( ) is checked too.
+expect 2 "bash -c commit on main is blocked"             on-main    "bash -c 'git commit -m x'"
+expect 2 "sh -lc commit on main is blocked"              on-main    'sh -lc "git commit -m x"'
+expect 2 "timeout bash -c commit on main is blocked"     on-main    "timeout 60 bash -c 'git commit -m x'"
+expect 2 "eval with words commits on main is blocked"    on-main    'eval git commit -m x'
+expect 2 "eval with a string commits on main is blocked" on-main    'eval "git commit -m x"'
+expect 2 "command -p git commit is blocked"              on-main    'command -p git commit -m x'
+expect 2 "a commit inside a quoted \$( ) is blocked"      on-main    'echo "$(git commit -m x)"'
+expect 2 "a push inside an assigned \$( ) is blocked"     on-feature 'x="$(git push origin main)"'
+expect 2 "cd inside bash -c is followed"                 not-a-repo "bash -c 'cd $tmp/on-main && git commit -m x'"
+expect 2 "an unreadable program that commits is blocked" on-main    'eval "$GIT commit -m x"'
+expect 0 "bash -c commit on a feature branch runs"       on-feature "bash -c 'git commit -m x'"
+expect 0 "bash -c with other work runs on main"          on-main    "timeout 60 bash -c 'echo hi'"
+expect 0 "find -exec sh -c runs on main"                 on-main    "find . -name x -exec sh -c 'echo {}' \;"
+expect 0 "eval of pyenv init runs on main"               on-main    'eval "$(pyenv init -)"'
+expect 0 "eval of ssh-agent runs on main"                on-main    'eval "$(ssh-agent)"'
+expect 0 "an unreadable program that does not commit runs" on-main  'eval "$TOOL status"'
+
+# Review findings on the nested-shell change.
+expect 0 "a pre-commit run from a variable path runs"    on-main    "bash -c '\$HOME/.local/bin/pre-commit run --all-files'"
+expect 2 "an unreadable program that pushes is blocked"  on-main    'eval "$GIT push origin main"'
+expect 2 "a cd inside eval carries to the next command"  not-a-repo "eval cd $tmp/on-main; git commit -m x"
+expect 2 "a quoted \$( ) sees the shell's variables"      not-a-repo "R=$tmp/on-main; x=\"\$(cd \$R && git commit -m x)\""
+expect 2 "/usr/bin/env git commit is blocked"            on-main    '/usr/bin/env git commit -m x'
+expect 2 "/usr/bin/env bash -c commit is blocked"        on-main    "/usr/bin/env bash -c 'git commit -m x'"
+expect 2 "a heredoc to bash that commits is blocked"     on-main    $'bash <<\'EOF\'\ngit commit -m x\nEOF'
+expect 2 "a here-string to sh that commits is blocked"   on-main    "sh <<< 'git commit -m x'"
+expect 2 "echo piped to bash that commits is blocked"    on-main    "echo 'git commit -m x' | bash"
+expect 0 "bash running a script file runs"               on-main    'bash scripts/check.sh'
+
+# Review round 2 on the nested-shell change.
+expect 2 "20 nested eval \$( ) levels are read fast"      on-main    'eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(eval "$(git commit -m x)")")")")")")")")")")")")")")")")")")")"'
+expect 2 "70 evals deep is blocked, not skipped"         on-main    'eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval git commit -m x'
+expect 2 "a heredoc to bash with a spaced redirect is blocked" on-main $'bash > out.log <<\'EOF\'\ngit commit -m x\nEOF'
+expect 2 "cat of a heredoc piped to bash is blocked"     on-main    $'cat <<\'EOF\' | bash\ngit commit -m x\nEOF'
+expect 2 "printf with a format piped to bash is blocked" on-main    "printf '%s\\n' 'git commit -m x' | bash"
+expect 2 "echo -n piped to sh is blocked"                on-main    "echo -n 'git commit -m x' | sh"
+expect 2 "cd - after an eval goes where bash goes"       not-a-repo "eval \"cd $tmp/on-main; cd $tmp/on-feature\"; cd -; git commit -m x"
+
 # Input that is not JSON must not block every command.
 got=0; printf 'not json' | "$hook" >/dev/null 2>&1 || got=$?
 if [ "$got" -eq 0 ]; then echo "ok   invalid input runs"; else echo "FAIL invalid input: want exit 0, got $got"; failures=$((failures + 1)); fi

@@ -19,27 +19,35 @@ HAVE='[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id"
 # reset [list]: forget earlier runs and start from these plugins.
 reset() { rm -f "$state" "$FAKE/fail" "$FAKE/crash" "$FAKE/hang" "$FAKE/partial" "$FAKE/deps" "$FAKE/nolist"; echo "${1:-$HAVE}" > "$FAKE/list.json"; }
 is()    { [ "$(ID="$1" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) { print $_->{enabled} ? "on" : "off" if $_->{id} eq $ENV{ID} && $_->{scope} eq "user" }' "$FAKE/list.json")" = "$2" ]; }
-run()   { : > "$CALLS"; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
+run()   { : > "$CALLS"; publish; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
 
+# Writes $FAKE/list.json as Claude Code's own records: installed_plugins.json and settings.json.
+cat > "$tmp/bin/publish" <<'PUBLISH'
+#!/usr/bin/env perl
+use strict; use JSON::PP;
+my $c = "$ENV{HOME}/.claude"; local $/;
+open my $in, '<', "$ENV{FAKE}/list.json"; my (%p, %on);
+for (@{ decode_json(<$in>) }) { push @{ $p{$_->{id}} }, { scope => $_->{scope}, installPath => $_->{installPath} }; $on{$_->{id}} = $_->{enabled} if $_->{scope} eq 'user' }
+open my $o, '>', "$c/plugins/installed_plugins.json"; print $o encode_json({ version => -e "$ENV{FAKE}/nolist" ? 99 : 2, plugins => \%p });
+open $o, '>', "$c/settings.json"; print $o encode_json({ enabledPlugins => \%on });
+PUBLISH
 # Keeps the plugins in $FAKE/list.json and answers like claude 2.1.358: installing also installs
 # and turns on dependencies, and disabling a plugin that is off is an error.
 #   fail: these commands do nothing and exit 1.   crash: these work, then exit 1.
 #   hang: these commands never finish in time.
 #   partial: installs only the dependencies, then exits 1.
-#   deps: "<id> <dependency id>" lines.           nolist: `plugin list` fails.
+#   deps: "<id> <dependency id>" lines.           nolist: the records have a new format.
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
 #!/usr/bin/env perl
 use strict; use JSON::PP;
 my $cmd = "@ARGV";
 sub lines_of { my $f = "$ENV{FAKE}/$_[0]"; -e $f or return; open my $h, '<', $f; map { chomp; $_ } <$h> }
 sub load { local $/; open my $h, '<', "$ENV{FAKE}/list.json"; decode_json(<$h>) }
-sub store { open my $h, '>', "$ENV{FAKE}/list.json"; print $h encode_json($_[0]) }
+sub store { open my $h, '>', "$ENV{FAKE}/list.json"; print $h encode_json($_[0]); close $h; system 'publish' }
 sub refuse { print STDERR "$_[0]\n"; exit 1 }
 open my $calls, '>>', $ENV{CALLS}; print $calls "$cmd\n"; close $calls;
 if (grep { $_ eq $cmd } lines_of("hang")) { sleep 20; exit 0 }
-refuse("stdout is a pipe") if -p STDOUT && $ARGV[1] eq "list" && $ENV{NOPIPE};
-if ($cmd eq 'plugin list --json') { print STDERR "a warning\n"; exit 1 if -e "$ENV{FAKE}/nolist"; print encode_json(load()); exit 0 }
 refuse('it broke') if grep { $_ eq $cmd } lines_of('fail');
 if ($ARGV[1] eq 'marketplace') { system 'cp', "$ENV{FAKE}/known-after.json", "$ENV{HOME}/.claude/plugins/known_marketplaces.json" if $ARGV[2] eq 'add'; exit 0 }
 my ($do, $id) = @ARGV[1, -1];
@@ -91,7 +99,7 @@ cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
 reset
 run
 check "a dry run exits 0"                       '[ "$got" -eq 0 ]'
-check "a dry run changes nothing"               '[ "$(cat "$CALLS")" = "plugin list --json" ] && [ ! -e "$state" ]'
+check "a dry run changes nothing"               '[ ! -s "$CALLS" ] && [ ! -e "$state" ]'
 check "a dry run lists the new plugin"          'printf "%s" "$out" | grep -q "install  new@claude-plugins-official"'
 check "a catalog without authors is trusted when it is named in the script" 'printf "%s" "$out" | grep -q "install  docs@anthropic-agent-skills"'
 check "a partner plugin is left out"            '! printf "%s" "$out" | grep -q "partner@"'
@@ -152,10 +160,12 @@ echo '[]' > "$FAKE/list.json"; run --apply
 check "one you uninstall stays away"            'is $N ""'
 reset "[{\"id\":\"$N\",\"scope\":\"project\",\"enabled\":true}]"; run --apply
 check "a project's own install does not count"  'is $N off'
-reset; NOPIPE=1 run --apply
-check "claude never writes the list to a pipe"  '[ "$got" -eq 0 ] && is $N off'   # it hangs under launchd
 reset; echo "plugin update --scope user $H" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply --notify
-check "a command that hangs is stopped and reported" '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "FAILED.*$H.*no answer after 1 seconds" && is $N off'
+check "a command that hangs is stopped and reported" '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "FAILED.*$H.*no answer after 1 seconds"'
+check "and ends the run"                        '! grep -q "$N" "$CALLS" && grep -q "^osascript" "$CALLS"'
+reset; echo "plugin install --scope user $N" > "$FAKE/hang"; CLAUDE_PLUGINS_TIMEOUT=1 run --apply; reset_list="[{\"id\":\"$N\",\"scope\":\"user\",\"enabled\":true}]"
+rm "$FAKE/hang"; echo "$reset_list" > "$FAKE/list.json"; run --apply
+check "an install that finished after the time limit is switched off next time" 'is $N off'
 reset; touch "$FAKE/nolist"; run --apply --notify
 check "a run that dies still notifies"          '[ "$got" -eq 1 ] && grep -q "^osascript" "$CALLS"'
 reset; echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify
@@ -209,7 +219,7 @@ cat > "$FAKE/list.json" <<J
  {"id":"docs@anthropic-agent-skills","scope":"user","enabled":true,"installPath":"$p/multi"},
  {"id":"evil@other","scope":"user","enabled":true,"installPath":"$p/evil"}]
 J
-find_skill() { out=$("$src/skills/catalog/find.pl" "$@" 2>&1); got=$?; }
+find_skill() { publish; out=$("$src/skills/catalog/find.pl" "$@" 2>&1); got=$?; }
 echo '{"name":"claude-for-legal","plugins":[{"name":"law","source":"./law","author":{"name":"Anthropic"}}]}' > "$m/none/.claude-plugin/marketplace.json"
 find_skill nda
 check "find shows the skill, its state and file" 'printf "%s" "$out" | grep -q "law:nda.*off" && printf "%s" "$out" | grep -q "$p/law/skills/nda/SKILL.md"'
@@ -228,7 +238,7 @@ check "find matches the start of a word, not its middle" '[ "$got" -eq 1 ]'
 find_skill zzz
 check "find says when nothing matches"          '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "No installed Anthropic skill"'
 touch "$FAKE/nolist"; find_skill nda; rm "$FAKE/nolist"
-check "find says when claude fails"             '[ "$got" -eq 3 ] && printf "%s" "$out" | grep -q "claude plugin list"'
+check "find says when it cannot read the records" '[ "$got" -eq 3 ] && printf "%s" "$out" | grep -q "installed_plugins.json"'
 find_skill
 check "find without words explains itself"      '[ "$got" -eq 2 ]'
 

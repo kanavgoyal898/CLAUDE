@@ -4,17 +4,16 @@
 use strict;
 use warnings;
 use FindBin qw($RealBin);
-use JSON::PP;
 use lib "$RealBin/../../scripts/lib";
-use AnthropicPlugins qw(known_catalogs own_plugins);
+use AnthropicPlugins qw(known_catalogs own_plugins user_plugins);
 
 if (!@ARGV) {
     print STDERR "Usage: find.pl <word>...   for example: find.pl nda\n";
     exit 2;
 }
-my $plugins = eval { decode_json(scalar `claude plugin list --json </dev/null`) };
-if ($? || ref $plugins ne 'ARRAY') {
-    print STDERR "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n";
+my $mine = eval { user_plugins() };
+if (!$mine) {
+    print STDERR $@;
     exit 3;
 }
 my %own;
@@ -25,16 +24,17 @@ for my $catalog (values %{ known_catalogs() }) {
 binmode STDOUT, ':utf8';
 
 my $found = 0;
-for my $plugin (sort { $a->{id} cmp $b->{id} } @$plugins) {
-    my $entry = $own{ $plugin->{id} };
-    next unless $entry && $plugin->{installPath};
+for my $id (sort keys %$mine) {
+    my $plugin = $mine->{$id};
+    my $entry = $own{$id};
+    next unless $entry && $plugin->{path};
     my $name = $entry->{name};
-    for my $file (skill_files($plugin->{installPath}, $entry)) {
+    for my $file (skill_files($plugin->{path}, $entry)) {
         my ($skill, $about) = frontmatter($file) or next;
         my $text = "$name $skill $about";
         next if grep { $text !~ /\b\Q$_\E/i } @ARGV;
         $found++;
-        printf "%s:%s (%s)\n  %s\n  %s\n", $name, $skill, ($plugin->{enabled} ? 'on' : 'off'), $about, $file;
+        printf "%s:%s (%s)\n  %s\n  %s\n", $name, $skill, ($plugin->{on} ? 'on' : 'off'), $about, $file;
     }
 }
 if (!$found) {

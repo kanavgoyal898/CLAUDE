@@ -20,7 +20,7 @@ use FindBin qw($RealBin);
 use JSON::PP;
 use POSIX qw(_exit);
 use lib "$RealBin/lib";
-use AnthropicPlugins qw(catalog_repos config_dir known_catalogs own_plugins read_json);
+use AnthropicPlugins qw(catalog_repos config_dir known_catalogs own_plugins read_json user_plugins);
 
 my $LABEL  = 'com.claude-config.plugins';
 my %WEEKLY = (Weekday => 1, Hour => 11, Minute => 17);   # a Mac asleep then runs it on waking
@@ -142,13 +142,10 @@ sub write_file {
     rename "$file.new", $file or die "Cannot write $file: $!\n";
 }
 
-# { id => is it on } for the plugins installed for you, not for one project.
+# { id => is it on }
 sub installed {
-    my ($ok, $text) = capture(0, 'claude', qw(plugin list --json));
-    die "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n" unless $ok;
-    my $list = eval { decode_json($text) };
-    die "`claude plugin list --json` did not print a JSON list.\n" unless ref $list eq 'ARRAY';
-    return { map { $_->{id} => ($_->{enabled} ? 1 : 0) } grep { ($_->{scope} // '') eq 'user' } @$list };
+    my $mine = user_plugins();
+    return { map { $_ => $mine->{$_}{on} } keys %$mine };
 }
 
 sub claude {
@@ -166,13 +163,14 @@ sub failed {
     return 0;
 }
 
-# Runs a command without a shell. Returns (succeeded, its output), with errors when asked. The
-# output goes to a file: under launchd, `claude plugin list` hangs when it writes to a pipe.
+# Runs a command without a shell. Returns (succeeded, its output), with errors when asked. One
+# that hangs is stopped with everything it started, and ends the run: the next would hang too.
 sub capture {
     my ($with_errors, @command) = @_;
     my $file = File::Temp->new;
     my $pid = fork // die "Cannot fork: $!\n";
     if (!$pid) {
+        setpgrp;
         open STDIN, '<', '/dev/null';
         open STDOUT, '>&', $file;
         open STDERR, '>&', \*STDOUT if $with_errors;
@@ -180,7 +178,11 @@ sub capture {
     }
     my $late = !eval { local $SIG{ALRM} = sub { die "late\n" }; alarm $TIMEOUT; waitpid $pid, 0; alarm 0; 1 };
     my $status = $?;
-    if ($late) { kill 'KILL', $pid; waitpid $pid, 0; return (0, "no answer after $TIMEOUT seconds") }
+    if ($late) {
+        kill 'KILL', -$pid;
+        waitpid $pid, 0;
+        die "@command: no answer after $TIMEOUT seconds\n";
+    }
     open my $in, '<:raw', $file->filename or die "Cannot read the output of $command[0]: $!\n";
     my $text = do { local $/; <$in> } // '';
     return ($status == 0, $text);

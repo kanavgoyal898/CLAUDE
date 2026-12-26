@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use Exporter qw(import);
 use JSON::PP;
-our @EXPORT_OK = qw(catalog_repos config_dir known_catalogs own_plugins read_json);
+our @EXPORT_OK = qw(catalog_repos config_dir known_catalogs own_plugins read_json user_plugins);
 
 # Anthropic's catalogs also list other companies' plugins, so each plugin is checked. The value
 # says whether a plugin that names no author counts as Anthropic's: true only for the catalogs
@@ -53,6 +53,25 @@ sub own_plugins {
             if defined $author ? $author =~ $AUTHOR : $CATALOGS{ $catalog->{repo} };
     }
     return \%own;
+}
+
+# { id => { on, path } } for the plugins installed for you, not for one project. Read from Claude
+# Code's own records: `claude plugin list` can hang when launchd starts it.
+sub user_plugins {
+    my $file = config_dir() . '/plugins/installed_plugins.json';
+    return {} unless -e $file;
+    my $records = read_json($file);
+    die "$file has a format this script does not know. Look for an update of this repo.\n"
+        unless ($records->{version} // 0) == 2 && ref $records->{plugins} eq 'HASH';
+    my $settings = config_dir() . '/settings.json';
+    my $enabled = (-e $settings ? read_json($settings) : {})->{enabledPlugins} || {};
+    my %mine;
+    for my $id (keys %{ $records->{plugins} }) {
+        my ($user) = grep { ($_->{scope} // '') eq 'user' } @{ $records->{plugins}{$id} } or next;
+        # One without a setting may be on, so it counts as on.
+        $mine{$id} = { on => !defined $enabled->{$id} || $enabled->{$id} ? 1 : 0, path => $user->{installPath} };
+    }
+    return \%mine;
 }
 
 sub author {

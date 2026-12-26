@@ -15,6 +15,7 @@ use lib "$FindBin::RealBin/lib";
 use BashCommand;
 use PrRange;
 use POSIX qw(setsid WNOHANG);
+use IO::Select;
 
 # Claude Code stops a command hook after 600 seconds and then lets the command run, so the
 # gate stops its check first. GATE_QUALITY_TIMEOUT can only shorten it; the tests use that.
@@ -22,6 +23,7 @@ my $TIMEOUT = 540;
 $TIMEOUT = $1 if ($ENV{GATE_QUALITY_TIMEOUT} // '') =~ /^([1-9]\d*)$/ && $1 < $TIMEOUT;
 my $TAIL_LINES = 40;                        # lines of the check's output shown to Claude
 my $TAIL_BYTES = 8000;
+my $POLL = 0.2;                             # seconds between checks that the gate has exited
 
 my ($command, $cwd) = BashCommand::read_input() or exit 0;
 my %done;
@@ -46,10 +48,12 @@ exit 0;
 
 sub gate {
     my ($top, $gate) = @_;
-    my ($code, $out, $timed_out) = run($top, $gate);
-    return if !$timed_out && $code == 0;
+    my ($code, $signal, $out, $timed_out) = run($top, $gate);
+    return if !$timed_out && !$signal && $code == 0;
     (my $shown = $gate) =~ s/[\x00-\x1F\x7F]/ /g;
-    my $why = $timed_out ? "timed out after $TIMEOUT seconds" : "failed with exit code $code";
+    my $why = $timed_out ? "timed out after $TIMEOUT seconds"
+            : $signal    ? "was stopped by signal $signal"
+            :              "failed with exit code $code";
     print STDERR "Blocked by gate-quality: this repo's check ($shown) $why, so the PR\n",
         "would open with a failing check. Fix what it reports, run it again, then open the PR.\n",
         "The check is set with git config claude.qualityGate in $top.\n";
@@ -58,12 +62,14 @@ sub gate {
 }
 
 # Runs the gate in its own process group, so a timeout stops its children too. Returns the
-# exit code, the output (stdout and stderr together) and whether it timed out.
+# exit code, the signal that killed it or 0, the output (stdout and stderr together) and
+# whether it timed out. It stops when sh exits, not when the pipe closes, so a background job
+# the check leaves running does not hold the hook up.
 sub run {
     my ($dir, $gate) = @_;
-    pipe(my $reader, my $writer) or return (1, "cannot start the check: $!", 0);
+    pipe(my $reader, my $writer) or return (1, 0, "cannot start the check: $!", 0);
     my $pid = fork;
-    return (1, "cannot start the check: $!", 0) unless defined $pid;
+    return (1, 0, "cannot start the check: $!", 0) unless defined $pid;
     if (!$pid) {
         close $reader;
         setsid();
@@ -75,25 +81,32 @@ sub run {
         exit 127;
     }
     close $writer;
-    my $out = '';
-    my $timed_out = 0;
-    eval {
-        local $SIG{ALRM} = sub { die "timeout\n" };
-        alarm $TIMEOUT;
-        while (sysread($reader, my $chunk, 65536)) {
+    my $select = IO::Select->new($reader);
+    my $deadline = time + $TIMEOUT;
+    my ($out, $status, $open) = ('', undef, 1);
+    my $read = sub {
+        my ($wait) = @_;
+        while ($open && $select->can_read($wait)) {
+            my $got = sysread($reader, my $chunk, 65536);
+            if (!$got) { $open = 0; last }
             $out .= $chunk;
             $out = substr($out, -4 * $TAIL_BYTES) if length $out > 8 * $TAIL_BYTES;
+            $wait = 0;
         }
-        waitpid($pid, 0);
-        alarm 0;
     };
-    if ($@) {
-        $timed_out = 1;
+    while (1) {
+        $read->($POLL);
+        if (waitpid($pid, WNOHANG) == $pid) { $status = $?; last }
+        last if time >= $deadline;
+    }
+    $read->(0);                              # what sh wrote just before it exited
+    close $reader;
+    if (!defined $status) {
         kill 'KILL', -$pid;
         waitpid($pid, 0);
+        return (0, 0, $out, 1);
     }
-    close $reader;
-    return ($? >> 8, $out, $timed_out);
+    return ($status >> 8, $status & 127, $out, 0);
 }
 
 # The last lines of the output, with escape codes and other control characters removed, so

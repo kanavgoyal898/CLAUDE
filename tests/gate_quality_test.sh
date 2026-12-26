@@ -52,6 +52,11 @@ GATE_QUALITY_TIMEOUT=1 expect 2 "a gate that hangs times out" 'sleep 30' '' "tim
 start=$(date +%s); GATE_QUALITY_TIMEOUT=1 expect 2 "a hung gate's children are stopped too" 'sleep 30 & sleep 30; wait' > /dev/null
 [ $(( $(date +%s) - start )) -lt 10 ] && echo "ok   the timeout does not wait for the gate" || { echo "FAIL the timeout waited"; failures=$((failures + 1)); }
 
+# A check killed by a signal fails; a passing check that leaves a job running passes at once.
+expect 2 "a check killed by a signal blocks" 'kill -TERM $$' '' "signal"
+start=$(date +%s); GATE_QUALITY_TIMEOUT=20 expect 0 "a passing check with a background job passes" 'sleep 30 & echo done'
+[ $(( $(date +%s) - start )) -lt 10 ] && echo "ok   it does not wait for the background job" || { echo "FAIL it waited for the background job"; failures=$((failures + 1)); }
+
 # Control characters in the output do not reach Claude.
 expect 2 "escape codes are removed" 'printf "\033[31mred\033[0m\n"; exit 1' '' "red"
 dir="$tmp/esc"; mkdir -p "$dir"; ( cd "$dir" && git init -q -b main ) > /dev/null 2>&1

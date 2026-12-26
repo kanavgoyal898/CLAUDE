@@ -49,8 +49,8 @@ if [ -n "$MAX_TURNS" ] && ! [[ $MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
   echo "autopilot: AUTOPILOT_MAX_TURNS must be a whole number of turns, not '$MAX_TURNS'." >&2
   exit 1
 fi
-if [ -n "$MAX_BUDGET" ] && ! [[ $MAX_BUDGET =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-  echo "autopilot: AUTOPILOT_MAX_BUDGET_USD must be an amount in dollars, such as 5 or 2.50, not '$MAX_BUDGET'." >&2
+if [ -n "$MAX_BUDGET" ] && { ! [[ $MAX_BUDGET =~ ^[0-9]+(\.[0-9]+)?$ ]] || [[ $MAX_BUDGET =~ ^[0.]+$ ]]; }; then
+  echo "autopilot: AUTOPILOT_MAX_BUDGET_USD must be an amount in dollars above 0, such as 5 or 2.50, not '$MAX_BUDGET'." >&2
   exit 1
 fi
 limits=()
@@ -125,13 +125,14 @@ stop_session() {
 }
 trap 'stop_session; echo "autopilot: stopped by a signal; the session was stopped too." >&2; exit 2' INT TERM HUP
 
-# A session stopped in the middle of a git command can leave a lock or a half-done merge or
-# rebase behind, and every later session would fail on it. Stop and say so instead.
+# A session stopped in the middle of a git command, or the user's own interrupted work, can leave
+# a lock or a half-done merge, rebase, cherry-pick or revert, and a session would fail on it.
+# Checked before and after each session.
 check_git_state() {
   local left
-  for left in index.lock MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD; do
+  for left in index.lock MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD sequencer; do
     if [ -e "$gitdir/$left" ]; then
-      echo "autopilot: $gitdir/$left was left behind; finish or abort that git operation, then run again."
+      echo "autopilot: $gitdir/$left is present; finish or abort that git operation, then run again."
       exit 2
     fi
   done
@@ -154,6 +155,7 @@ for ((run = 1; run <= MAX_RUNS; run++)); do
     exit 2
   fi
   check_waiting
+  check_git_state
   if ! has_handoff; then
     [ "$run" -eq 1 ] && echo "autopilot: no HANDOFF.md in $root, so nothing to do. Write one with the handoff skill first." \
                      || echo "autopilot: HANDOFF.md is gone: backlog done after $((run - 1)) sessions."

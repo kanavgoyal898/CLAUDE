@@ -42,6 +42,7 @@ expect() {
   [ "$setup" = tracked ] && git -C "$dir" add HANDOFF.md && git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q -m handoff
   [ "$setup" = stop-file ] && touch "$dir/.git/autopilot-stop"
   [ "$setup" = waiting ] && printf 'pick a name\n' > "$dir/.git/autopilot-waiting"
+  [ "$setup" = merging ] && git -C "$dir" rev-parse HEAD > "$dir/.git/MERGE_HEAD"
   local mode_env=() runs_env=AUTOPILOT_MAX_RUNS=3 limit_env=AUTOPILOT_SESSION_SECONDS=60
   [ "$setup" = bypass ] && mode_env=(AUTOPILOT_PERMISSION_MODE=bypassPermissions)
   [ "$setup" = bad-runs ] && runs_env=AUTOPILOT_MAX_RUNS=abc
@@ -50,6 +51,7 @@ expect() {
   [ "$setup" = huge-limit ] && limit_env=AUTOPILOT_SESSION_SECONDS=4294967296
   [ "$setup" = limits ] && mode_env=(AUTOPILOT_MAX_TURNS=40 AUTOPILOT_MAX_BUDGET_USD=2.50)
   [ "$setup" = bad-budget ] && mode_env=(AUTOPILOT_MAX_BUDGET_USD='5;rm')
+  [ "$setup" = zero-budget ] && mode_env=(AUTOPILOT_MAX_BUDGET_USD=0.00)
   : > "$root/calls$n"
   # The caller's own autopilot settings must not leak in, or a real claude could start.
   out=$(env -u AUTOPILOT_PERMISSION_MODE -u AUTOPILOT_MAX_TURNS -u AUTOPILOT_MAX_BUDGET_USD CLAUDE_BIN="$root/bin/claude" PATH="$root/bin:$PATH" FAKE_MODE=$mode \
@@ -95,9 +97,11 @@ else echo "FAIL the stopped session's child process $child is still running"; ki
 expect 1 0 "it refuses a time limit that is not a number"  commit "AUTOPILOT_SESSION_SECONDS" bad-limit
 expect 1 0 "it refuses a time limit over 7 days"           commit "at most 604800" huge-limit
 expect 2 1 "a git lock left behind stops it"              lock   "index.lock"
+expect 2 0 "a half-done merge from before stops it first"  commit "MERGE_HEAD is present" merging
 expect 0 1 "it passes no turn or spend limit by default"   finish "-p Run the autopilot skill: continue the work in HANDOFF.md. --permission-mode auto|"
 expect 0 1 "it passes the turn and spend limits when set"  finish "--max-turns 40 --max-budget-usd 2.50" limits
 expect 1 0 "it refuses a spend limit that is not an amount" commit "AUTOPILOT_MAX_BUDGET_USD" bad-budget
+expect 1 0 "it refuses a spend limit of zero"             commit "AUTOPILOT_MAX_BUDGET_USD" zero-budget
 expect 2 0 "a stop file stops it before a run"            commit "stop file" stop-file
 expect 2 1 "a stop file made during a run stops the next" stop   "stop file"
 

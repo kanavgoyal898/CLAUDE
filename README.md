@@ -139,8 +139,9 @@ scripts/plugins.pl --schedule     # do that every Monday at 11:17 (macOS)
 scripts/plugins.pl --unschedule   # stop
 ```
 
-- **Which plugins:** the ones Anthropic's six catalogs on GitHub label as Anthropic's and keep in the same repo. The catalogs also list other companies' plugins; those are left out. The catalogs are at the top of the script.
-- **Switched off at first:** plugins can run hooks and connect to outside services, so a new one is installed switched off. Turn one on with `claude plugin enable <plugin>@<catalog>`. The script never changes the state of a plugin you already have.
+- **Which plugins:** the ones Anthropic's six catalogs on GitHub label as Anthropic's and keep in the same repo. The catalogs also list other companies' plugins; those are left out. The rule and the list of catalogs are in `scripts/lib/AnthropicPlugins.pm`.
+- **Switched off at first:** plugins can run hooks and connect to outside services, so a new one is installed switched off. Turn one on with `claude plugin enable <plugin>@<catalog>`. If a new plugin cannot be switched off, the script removes it again. After that its state is yours: one you turn on stays on, and one you uninstall is not installed again. It keeps track in `~/.claude/claude-plugins-state.json`.
+- **Turn these on for the routing table:** `CLAUDE.md` sends work to agents, and agents exist only while their plugin is on: `feature-dev`, `pr-review-toolkit` and `code-simplifier`, each `@claude-plugins-official`.
 - **Used while off:** the `catalog` skill reads a switched-off plugin's skills when a task needs one, so sessions stay small.
 - **The weekly job:** it shows a notification when it installs something or fails, and logs to `~/Library/Logs/claude-plugins.log`. A Mac that was asleep runs it on waking. It runs the script from this clone, so run `--schedule` again if you move the clone, and `--unschedule` before you delete it.
 - **Updates run new code:** an update to a plugin that is on takes effect in your next session without a review. That is the cost of staying current.

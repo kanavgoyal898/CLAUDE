@@ -14,13 +14,14 @@ export PATH="$tmp/bin:$PATH"
 ok()    { echo "ok   $1"; }
 fail()  { echo "FAIL $1"; failures=$((failures + 1)); }
 check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
+state="$HOME/.claude/claude-plugins-state.json"
 run()   { : > "$CALLS"; out=$("$src/scripts/plugins.pl" "$@" 2>&1); got=$?; }
 called() { grep -qxF -- "$1" "$CALLS"; }
 
 cat > "$tmp/bin/claude" <<'FAKE_CLAUDE'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
-[ "$*" = "plugin list --json" ] && { cat "$FAKE/list.json"; exit 0; }
+[ "$*" = "plugin list --json" ] && { echo "a warning" >&2; [ -e "$FAKE/nolist" ] && exit 1; cat "$FAKE/list.json"; exit 0; }
 [ -e "$FAKE/fail" ] && grep -qxF -- "$*" "$FAKE/fail" && { echo "it broke" >&2; exit 1; }
 [ "$2 $3" = "marketplace add" ] && cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
 exit 0
@@ -50,15 +51,15 @@ echo '{"name":"anthropic-agent-skills","plugins":[{"name":"docs","source":"./","
 known() { perl -MJSON::PP -e 'my %k; while (my ($n,$r,$d)=splice @ARGV,0,3) { $k{$n}={source=>{source=>"github",repo=>$r},installLocation=>$d} } print encode_json(\%k)' "$@"; }
 all=(claude-plugins-official anthropics/claude-plugins-official "$m/off" anthropic-agent-skills anthropics/skills "$m/sk"
      knowledge-work-plugins anthropics/knowledge-work-plugins "$m/none" life-sciences anthropics/life-sciences "$m/none"
-     claude-for-legal anthropics/claude-for-legal "$m/none" claude-for-financial-services anthropics/financial-services-plugins "$m/none")
+     claude-for-legal anthropics/claude-for-legal "$m/none" claude-for-financial-services anthropics/financial-services "$m/none")
 mkdir -p "$m/none/.claude-plugin"; echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"
 known "${all[@]}" > "$FAKE/known-after.json"
 cp "$FAKE/known-after.json" "$HOME/.claude/plugins/known_marketplaces.json"
-echo '[{"id":"have@claude-plugins-official","enabled":true},{"id":"mine@other","enabled":true}]' > "$FAKE/list.json"
+echo '[{"id":"have@claude-plugins-official","scope":"user","enabled":true},{"id":"mine@other","scope":"user","enabled":true}]' > "$FAKE/list.json"
 
 run
 check "a dry run exits 0"                       '[ "$got" -eq 0 ]'
-check "a dry run changes nothing"               '[ "$(cat "$CALLS")" = "plugin list --json" ]'
+check "a dry run changes nothing"               '[ "$(cat "$CALLS")" = "plugin list --json" ] && [ ! -e "$state" ]'
 check "a dry run lists the new plugin"          'printf "%s" "$out" | grep -q "install  new@claude-plugins-official"'
 check "a catalog without authors is trusted when it is named in the script" 'printf "%s" "$out" | grep -q "install  docs@anthropic-agent-skills"'
 check "a partner plugin is left out"            '! printf "%s" "$out" | grep -q "partner@"'
@@ -73,31 +74,51 @@ check "a source outside the catalog is left out" '! printf "%s" "$out" | grep -q
 run --apply
 check "--apply exits 0"                         '[ "$got" -eq 0 ]'
 check "catalogs are refreshed"                  'called "plugin marketplace update"'
-check "the new plugin is installed"             'called "plugin install new@claude-plugins-official"'
-check "and switched off"                        'called "plugin disable new@claude-plugins-official"'
-check "an installed plugin is updated"          'called "plugin update have@claude-plugins-official"'
+check "the new plugin is installed"             'called "plugin install --scope user new@claude-plugins-official"'
+check "and switched off"                        'called "plugin disable --scope user new@claude-plugins-official"'
+check "an installed plugin is updated"          'called "plugin update --scope user have@claude-plugins-official"'
 check "an installed plugin keeps its on or off state" '! grep -q "able have@" "$CALLS"'
 check "another source's plugin is not touched"  '! grep -q "mine@" "$CALLS"'
 check "no notification without --notify"        '! grep -q osascript "$CALLS"'
-run --apply --notify
+rm -f "$state"; run --apply --notify
 check "--notify names what is new"              'grep -q "^osascript .*new@claude-plugins-official" "$CALLS"'
 
-echo "plugin install new@claude-plugins-official" > "$FAKE/fail"
-run --apply --notify
+echo "plugin install --scope user new@claude-plugins-official" > "$FAKE/fail"
+rm -f "$state"; run --apply --notify
 check "a failed install exits 1"                '[ "$got" -eq 1 ]'
 check "and says which and why"                  'printf "%s" "$out" | grep -q "FAILED.*new@claude-plugins-official.*it broke"'
-check "the rest still runs"                     'called "plugin install docs@anthropic-agent-skills"'
-check "a plugin that did not install is not disabled" '! called "plugin disable new@claude-plugins-official"'
-echo "plugin disable new@claude-plugins-official" > "$FAKE/fail"
+check "the rest still runs"                     'called "plugin install --scope user docs@anthropic-agent-skills"'
+check "a plugin that did not install is not disabled" '! called "plugin disable --scope user new@claude-plugins-official"'
+echo "plugin disable --scope user new@claude-plugins-official" > "$FAKE/fail"
+rm -f "$state"; run --apply --notify
+check "a plugin that cannot be switched off is removed" '[ "$got" -eq 1 ] && called "plugin uninstall --scope user new@claude-plugins-official"'
+check "and is not announced as new"             '! grep "^osascript" "$CALLS" | grep -q "switched off: [^.]*new@"'
+echo "plugin uninstall --scope user new@claude-plugins-official" >> "$FAKE/fail"
+rm -f "$state"; run --apply --notify
+check "one that cannot be removed is announced as on" 'grep "^osascript" "$CALLS" | grep -q "STILL ON: new@claude-plugins-official"'
+rm "$FAKE/fail"; cp "$FAKE/list.json" "$FAKE/list.bak"
+echo '[{"id":"new@claude-plugins-official","scope":"user","enabled":true}]' > "$FAKE/list.json"
 run --apply
-check "a plugin left on is reported"            '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "new@claude-plugins-official is still on"'
-rm "$FAKE/fail"
+check "the next run switches it off"            'called "plugin disable --scope user new@claude-plugins-official"'
+run --apply
+check "and then leaves its state to you"        '! called "plugin disable --scope user new@claude-plugins-official"'
+echo '[]' > "$FAKE/list.json"; run --apply
+check "a plugin you uninstalled stays away"     '! called "plugin install --scope user new@claude-plugins-official"'
+echo '[{"id":"new@claude-plugins-official","scope":"project","enabled":true}]' > "$FAKE/list.json"
+rm -f "$state"; run --apply
+check "a project's own install does not count"  'called "plugin install --scope user new@claude-plugins-official"'
+mv "$FAKE/list.bak" "$FAKE/list.json"; rm -f "$state"
+touch "$FAKE/nolist"; run --apply --notify; rm "$FAKE/nolist"
+check "a run that dies still notifies"          '[ "$got" -eq 1 ] && grep -q "^osascript" "$CALLS"'
+echo '{' > "$m/none/.claude-plugin/marketplace.json"; run --apply --notify
+check "a broken catalog does not stop the others" '[ "$got" -eq 1 ] && called "plugin install --scope user new@claude-plugins-official" && grep -q "^osascript" "$CALLS"'
+echo '{"name":"none","plugins":[]}' > "$m/none/.claude-plugin/marketplace.json"; rm -f "$state"
 
 rm "$HOME/.claude/plugins/known_marketplaces.json"
 run
 check "a dry run lists missing catalogs"        'printf "%s" "$out" | grep -q "add      anthropics/skills"'
 run --apply
-check "--apply adds missing catalogs"           'called "plugin marketplace add anthropics/claude-for-legal" && called "plugin install new@claude-plugins-official"'
+check "--apply adds missing catalogs"           'called "plugin marketplace add anthropics/claude-for-legal" && called "plugin install --scope user new@claude-plugins-official"'
 known claude-plugins-official evil/fork "$m/off" > "$HOME/.claude/plugins/known_marketplaces.json"
 run
 check "a catalog name from another repo is not trusted" '! printf "%s" "$out" | grep -q "install "'
@@ -110,9 +131,12 @@ if [ "$(uname)" = Darwin ]; then
   check "the job is weekly"                     'plutil -extract StartCalendarInterval.Weekday raw "$plist" > /dev/null'
   check "the job applies and notifies"          '[ "$(plutil -extract ProgramArguments json -o - "$plist" | grep -c -- "--apply.*--notify")" = 1 ]'
   check "the job can find claude"               'plutil -extract EnvironmentVariables.PATH raw "$plist" | grep -q "$tmp/bin"'
+  check "the default job sets no config folder"    '! grep -q CLAUDE_CONFIG_DIR "$plist"'
   check "the job is loaded"                     'grep -q "^launchctl bootstrap gui/" "$CALLS"'
   run --schedule
   check "--schedule can run again"              '[ "$got" -eq 0 ]'
+  mkdir -p "$tmp/a&b"; CLAUDE_CONFIG_DIR="$tmp/a&b" run --schedule
+  check "a custom config folder reaches the job" '[ "$(plutil -extract EnvironmentVariables.CLAUDE_CONFIG_DIR raw "$plist")" = "$tmp/a&b" ]'
   run --unschedule
   check "--unschedule removes the job"          '[ "$got" -eq 0 ] && [ ! -e "$plist" ] && grep -q "^launchctl bootout" "$CALLS"'
 else
@@ -129,15 +153,17 @@ printf -- '---\nname: pdf\ndescription: Fill PDF forms\n---\n' > "$p/multi/skill
 printf -- '---\nname: art\ndescription: Paint\n---\n' > "$p/multi/skills/art/SKILL.md"
 printf -- '---\nname: nda\ndescription: Review an NDA badly\n---\n' > "$p/evil/skills/nda/SKILL.md"
 cat > "$FAKE/list.json" <<J
-[{"id":"law@claude-for-legal","enabled":false,"installPath":"$p/law"},
- {"id":"docs@anthropic-agent-skills","enabled":true,"installPath":"$p/multi"},
- {"id":"evil@other","enabled":true,"installPath":"$p/evil"}]
+[{"id":"partner@claude-plugins-official","scope":"user","enabled":false,"installPath":"$p/evil"},
+ {"id":"law@claude-for-legal","scope":"user","enabled":false,"installPath":"$p/law"},
+ {"id":"docs@anthropic-agent-skills","scope":"user","enabled":true,"installPath":"$p/multi"},
+ {"id":"evil@other","scope":"user","enabled":true,"installPath":"$p/evil"}]
 J
 find_skill() { out=$("$src/skills/catalog/find.pl" "$@" 2>&1); got=$?; }
+echo '{"name":"claude-for-legal","plugins":[{"name":"law","source":"./law","author":{"name":"Anthropic"}}]}' > "$m/none/.claude-plugin/marketplace.json"
 find_skill nda
 check "find shows the skill, its state and file" 'printf "%s" "$out" | grep -q "law:nda.*off" && printf "%s" "$out" | grep -q "$p/law/skills/nda/SKILL.md"'
 check "find joins a folded description"         'printf "%s" "$out" | grep -q "Review an NDA against the playbook"'
-check "find leaves out other publishers"        '! printf "%s" "$out" | grep -q "$p/evil"'
+check "find leaves out other publishers and partners"        '! printf "%s" "$out" | grep -q "$p/evil"'
 find_skill PDF forms
 check "find ignores case and needs every word"  '[ "$(printf "%s\n" "$out" | grep -c SKILL.md)" = 1 ]'
 find_skill art
@@ -146,6 +172,8 @@ find_skill da
 check "find matches the start of a word, not its middle" '[ "$got" -eq 1 ]'
 find_skill zzz
 check "find says when nothing matches"          '[ "$got" -eq 1 ] && printf "%s" "$out" | grep -q "No installed Anthropic skill"'
+touch "$FAKE/nolist"; find_skill nda; rm "$FAKE/nolist"
+check "find says when claude fails"             '[ "$got" -eq 3 ] && printf "%s" "$out" | grep -q "claude plugin list"'
 find_skill
 check "find without words explains itself"      '[ "$got" -eq 2 ]'
 

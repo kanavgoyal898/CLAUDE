@@ -3,19 +3,29 @@
 # Usage: find.pl <word>...   Every word must start a word in the plugin name, skill name or description.
 use strict;
 use warnings;
+use FindBin qw($RealBin);
 use JSON::PP;
+use lib "$RealBin/../../scripts/lib";
+use AnthropicPlugins qw(known_catalogs own_plugins);
 
-die_usage() unless @ARGV;
-my $config = $ENV{CLAUDE_CONFIG_DIR} || "$ENV{HOME}/.claude";
-my $known  = read_json("$config/plugins/known_marketplaces.json");
-my $plugins = decode_json(scalar `claude plugin list --json </dev/null` || '[]');
+if (!@ARGV) {
+    print STDERR "Usage: find.pl <word>...   for example: find.pl nda\n";
+    exit 2;
+}
+my $plugins = eval { decode_json(scalar `claude plugin list --json </dev/null`) };
+if ($? || ref $plugins ne 'ARRAY') {
+    print STDERR "`claude plugin list --json` failed. Check that claude is in PATH and runs.\n";
+    exit 3;
+}
+my %own = map { %{ own_plugins($_) } } values %{ known_catalogs() };
 binmode STDOUT, ':utf8';
 
 my $found = 0;
 for my $plugin (sort { $a->{id} cmp $b->{id} } @$plugins) {
-    my ($name, $catalog) = split /\@/, $plugin->{id}, 2;
-    next unless $plugin->{installPath} && ($known->{$catalog}{source}{repo} // '') =~ m{^anthropics/};
-    for my $file (skill_files($plugin->{installPath}, $name, $known->{$catalog}{installLocation})) {
+    my $entry = $own{ $plugin->{id} };
+    next unless $entry && $plugin->{installPath};
+    my $name = $entry->{name};
+    for my $file (skill_files($plugin->{installPath}, $entry)) {
         my ($skill, $about) = frontmatter($file) or next;
         my $text = "$name $skill $about";
         next if grep { $text !~ /\b\Q$_\E/i } @ARGV;
@@ -30,9 +40,7 @@ if (!$found) {
 
 # The catalog can list a plugin's skills; one repo then holds several plugins' skills.
 sub skill_files {
-    my ($dir, $name, $catalog_dir) = @_;
-    my $catalog = read_json("$catalog_dir/.claude-plugin/marketplace.json");
-    my ($entry) = grep { $_->{name} eq $name } @{ $catalog->{plugins} || [] };
+    my ($dir, $entry) = @_;
     my @listed = ref $entry->{skills} eq 'ARRAY' ? map { "$dir/$_/SKILL.md" } @{ $entry->{skills} } : ();
     return grep { -f } @listed ? @listed : list("$dir/skills");
 }
@@ -56,16 +64,4 @@ sub frontmatter {
     $about =~ s/[\s\x00-\x1f\x7f]+/ /g;
     $about =~ s/^["']|["']\s*$//g;
     return ($name, $about);
-}
-
-sub read_json {
-    my ($file) = @_;
-    open my $in, '<:raw', $file or return {};
-    local $/;
-    return eval { decode_json(<$in>) } || {};
-}
-
-sub die_usage {
-    print STDERR "Usage: find.pl <word>...   for example: find.pl nda review\n";
-    exit 2;
 }

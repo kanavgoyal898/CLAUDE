@@ -328,8 +328,8 @@ sub quoted_subst_end {
 # undef for syntax this scan does not read. It reads only plain text, ( ), \ escapes, '...',
 # "..." with its own $( ), and, when $heredocs is true, heredocs whose delimiter is a plain
 # word, with end lines matched exactly (leading tabs only for <<-). # comments, `...`, $'...',
-# ${...}, $(( )), (( )) and an unclear << give undef. Each step matches at a position, so a
-# scan is linear.
+# ${...}, $(( )), $[ ] (zsh reads a << in it as a shift), (( )) and an unclear << give undef.
+# Each step matches at a position, so a scan is linear.
 sub subst_end {
     my ($s, $i, $heredocs, $level) = @_;
     return undef if $level >= MAX_OPEN_SUBSHELLS;
@@ -337,7 +337,7 @@ sub subst_end {
     pos($s) = $i + 2;
     while (1) {
         if ($s =~ /\G[^\\'"()<\n#`\$\{]+/gc) { next }
-        if ($s =~ /\G\\./gcs || $s =~ /\G<(?!<)/gc || $s =~ /\G\$(?![('{])/gc) { next }
+        if ($s =~ /\G\\./gcs || $s =~ /\G<(?!<)/gc || $s =~ /\G\$(?![('{\[])/gc) { next }
         if ($s =~ /\G'/gc) { return SUBST_OPEN unless $s =~ /\G[^']*'/gc; next }
         if ($s =~ /\G\$\((?!\()/gc) { $depth++; next }
         if ($s =~ /\G"/gc) {

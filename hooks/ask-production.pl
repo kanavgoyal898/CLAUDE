@@ -17,4 +17,6 @@ AskPolicy::run(
     name   => 'ask-production',
     policy => "$FindBin::RealBin/ask-production.policy",
     env    => 'ASK_PRODUCTION_POLICY',
+    # Help for a command changes nothing: terraform apply -help, firebase deploy --help.
+    skip   => sub { grep { $_ eq '--help' || $_ eq '-help' } @{ $_[0]{words} } },
 );

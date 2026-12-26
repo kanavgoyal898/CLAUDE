@@ -12,9 +12,26 @@ use JSON::PP;
 use constant MAX_SHOWN => 200;                 # characters of the command shown in the prompt
 use constant WORD_SPACE => "\x1f";             # stands for a space inside one word, so \s skips it
 
-# xargs options that take a separate value, so the value is not read as the command.
-my %XARGS_OPTS_WITH_VALUE = map { $_ => 1 } qw(-n -P -L -s -I -E -d -a --max-args --max-procs
-    --max-lines --max-chars --replace --eof --delimiter --arg-file);
+# Programs that run another command, and how to find it: the subcommand that runs it, the
+# number of words after that (a profile or a folder), and the options that take a separate
+# value. After a -- the rest is the command. So `aws-vault exec prod -- terraform apply` and
+# `... | xargs git branch -D` are checked as terraform apply and git branch -D.
+my %RUNNERS = (
+    xargs       => { opts => [qw(-n -P -L -s -I -E -d -a --max-args --max-procs --max-lines --max-chars
+                                 --replace --eof --delimiter --arg-file)] },
+    'aws-vault' => { sub => 'exec', words => 1 },
+    op          => { sub => 'run', opts => [qw(--env-file)] },
+    doppler     => { sub => 'run', opts => [qw(-p -c --project --config)] },
+    infisical   => { sub => 'run', opts => [qw(--env --path --projectId)] },
+    dotenv      => { opts => [qw(-e -c -v)] },
+    direnv      => { sub => 'exec', words => 1 },
+    uv          => { sub => 'run', opts => [qw(--with -p --python --project --directory --package)] },
+    poetry      => { sub => 'run' },
+    pipenv      => { sub => 'run' },
+    npx         => { opts => [qw(-p --package)] },
+    bunx        => {},
+    pnpx        => {},
+);
 
 # Check the Bash call on stdin and exit. name is the hook's name, policy the default policy
 # file, env the variable that names a replacement, and skip, when given, a function that is
@@ -54,21 +71,17 @@ sub load_policy {
     return @rules;
 }
 
-# The command as the policies read it: words joined by spaces, the program without its folder,
-# and git without its global options. A heredoc, or the words of an echo, printf or cat piped
-# in, come last as one more word, so `psql <<EOF` is checked too. Under xargs, the command xargs
-# runs is read too, without the xargs options, so `... | xargs git branch -D` is checked as
-# git branch -D. The xargs form stays, for rules about xargs itself.
+# The command as the policies read it: words joined by spaces, the program without its folder
+# or an @version, and git without its global options. A heredoc, or the words of an echo, printf
+# or cat piped in, come last as one more word, so `psql <<EOF` is checked too. Under a runner in
+# %RUNNERS, the command it runs is read too. The runner's own form stays, for rules about it,
+# such as xargs rm.
 sub lines {
     my ($cmd, $skip) = @_;
     my @words = @{ $cmd->{words} } or return;
     my @lines = normalize($cmd, $skip);
-    if (basename($words[0]) eq 'xargs') {
-        my $i = 1;
-        while ($i < @words && $words[$i] =~ /^-/) {
-            last if $words[$i++] eq '--';
-            $i++ if $XARGS_OPTS_WITH_VALUE{ $words[$i - 1] };
-        }
+    my $i = inner_start(@words);
+    if (defined $i) {
         if ($i < @words) {
             my %inner = (%$cmd, words => [ @words[$i .. $#words] ],
                          expands => [ @{ $cmd->{expands} // [] }[$i .. $#words] ], heredoc => '', piped => 0);
@@ -78,11 +91,32 @@ sub lines {
     return grep { defined } @lines;
 }
 
+# The index of the first word of the command a runner runs, or undef for any other command.
+sub inner_start {
+    my (@words) = @_;
+    my $runner = $RUNNERS{ basename($words[0]) } or return;
+    my $i = 1;
+    if (defined $runner->{sub}) {
+        return unless ($words[$i] // '') eq $runner->{sub};
+        $i++;
+    }
+    for my $j ($i .. $#words) { return $j + 1 if $words[$j] eq '--' }
+    my %with_value = map { $_ => 1 } @{ $runner->{opts} // [] };
+    my $skip_options = sub {
+        while ($i < @words && $words[$i] =~ /^-/) { $i++; $i++ if $with_value{ $words[$i - 1] } }
+    };
+    $skip_options->();
+    $i += $runner->{words} // 0;
+    $skip_options->();
+    return $i;
+}
+
 sub normalize {
     my ($cmd, $skip) = @_;
     my @words = @{ $cmd->{words} } or return;
     return if $skip && $skip->($cmd);
     my $program = basename($words[0]);
+    $program =~ s/(?<=.)\@[^\@]*$//;                    # wrangler@latest -> wrangler
     if ($program eq 'git') {
         my $git = BashCommand::git_parts($cmd);
         return unless defined $git->{sub};

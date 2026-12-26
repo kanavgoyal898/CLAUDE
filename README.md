@@ -437,7 +437,7 @@ The rules match the command as text, and the text must start with the words befo
 
 ## Editing
 
-- Keep `CLAUDE.md` under 300 lines, because the whole file loads into every session.
+- Keep `CLAUDE.md` under 256 lines, because the whole file loads into every session.
 - Update an existing line before adding a new one.
 - Put rules that apply to only one project in that repo's `AGENTS.md`, not here.
 
@@ -460,7 +460,7 @@ One question is open. The hooks read `ASK_DESTRUCTIVE_POLICY`, `ASK_PRODUCTION_P
 
 The hook tests use commands Claude Code actually runs, such as chained `cd` and `git commit`, heredoc messages and `gh` bodies, plus each real bypass a review found. They do not try to cover every Bash construct: the hooks read Bash as text, so a command built to fool them can get past, and branch protection, CI and secret scanning stay the backstops.
 
-CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 300 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters, and whose body says in one line who may run it. It also fails if `templates/LESSONS.md` is missing or lacks the Lessons, Patterns and Anti-patterns sections in that order, or if this repo has a `LESSONS.md` of its own. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
+CI runs `scripts/check.sh` and every `tests/*_test.sh` file on every pull request and push to `main`. It fails if `CLAUDE.md` reaches 256 lines, any tracked text file contains an emoji, a permission rule in this README mixes `*` with a trailing `:*`, a name breaks the rules in [Names](#names), a hook has no test file, or a file in `agents/` lacks frontmatter with a description, a name that matches the file name, the `limit-agents.pl` hook, a purpose paragraph and the six required sections in order, or a folder in `skills/` lacks a `SKILL.md` whose frontmatter has a name that matches the folder and a description of 1 to 1024 characters, and whose body says in one line who may run it. It also fails if `templates/LESSONS.md` is missing or lacks the Lessons, Patterns and Anti-patterns sections in that order, or if this repo has a `LESSONS.md` of its own. Text symbols such as check marks, arrows and bullets are allowed. Run the tests and the check locally before pushing:
 
 ```sh
 for t in tests/*_test.sh; do "$t" || break; done

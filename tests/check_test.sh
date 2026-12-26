@@ -44,9 +44,9 @@ expect() {
 # yes | head would exit with SIGPIPE, which pipefail turns into a setup failure.
 lines()            { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) print "line" }'; }
 clean()            { :; }
-claude_299()       { lines 299 > CLAUDE.md; }
-claude_300()       { lines 300 > CLAUDE.md; }
-claude_300_no_nl() { lines 299 > CLAUDE.md; printf 'last' >> CLAUDE.md; }
+claude_255()       { lines 255 > CLAUDE.md; }
+claude_256()       { lines 256 > CLAUDE.md; }
+claude_256_no_nl() { lines 255 > CLAUDE.md; printf 'last' >> CLAUDE.md; }
 rocket()           { printf 'go \xf0\x9f\x9a\x80\n' > a.md; }
 alarm_clock()      { printf 'wake \xe2\x8f\xb0\n' > a.md; }
 heart_selector()   { printf 'love \xe2\x9d\xa4\xef\xb8\x8f\n' > a.md; }
@@ -155,9 +155,9 @@ rule_in_table()    { printf '| Push | `git push* :*` |\n' > README.md; }
 rule_legacy()      { printf '      "Bash(npm run:*)"\n' > README.md; }
 
 expect 0 "clean repo passes"                    clean
-expect 0 "299-line CLAUDE.md passes"            claude_299
-expect 1 "300-line CLAUDE.md fails"             claude_300       "keep it under 300"
-expect 1 "300 lines without final newline fail" claude_300_no_nl "has 300 lines"
+expect 0 "255-line CLAUDE.md passes"            claude_255
+expect 1 "256-line CLAUDE.md fails"             claude_256       "keep it under 256"
+expect 1 "256 lines without final newline fail" claude_256_no_nl "has 256 lines"
 expect 1 "rocket emoji fails"                   rocket           "a.md:1: contains an emoji"
 expect 1 "alarm clock emoji fails"              alarm_clock
 expect 1 "heart with selector fails"            heart_selector

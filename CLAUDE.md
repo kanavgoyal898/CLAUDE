@@ -46,7 +46,7 @@ My global defaults for every repository. A repo's own `AGENTS.md`, `CLAUDE.md` o
 
 ## Claude Code skills and agents
 
-- Check the skills and agents available in the current session. Prefer the ones from this setup (`~/.claude/agents` and the Routing table below); use another installed or built-in one only when none of these fits. Follow its instructions.
+- Check the skills and agents available in the current session. Prefer this setup's own, in `~/.claude/skills` and `~/.claude/agents`, and always run a built-in one that a rule or skill names, such as `/code-review`. Use another installed or built-in one when it fits the task better. Follow its instructions.
 - Hand role-specific work to the matching agent in `~/.claude/agents`: architect, product designer, frontend, backend, database, AI/ML, infrastructure and site reliability engineers, researcher, QA, code reviewer, security and adversarial security engineers, maintenance engineer, documentation engineer, software intern. They return reports; git, PRs and questions for me stay in the main session.
 - Rules in this file say what must be true; Workflows give the order of steps and their owners; hooks and permission rules enforce what a script can check; skills in `~/.claude/skills` hold the procedures the main session runs ("Main session only") and the methods agents may load too; agents do isolated work and report. Where a rule names a skill, follow that skill for the steps.
 - When a hook blocks a command, never work around it: no retry through `bash -c`, `eval`, a wrapper script or an alias. Fix what it found, or report the block and why it fired.

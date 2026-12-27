@@ -85,7 +85,12 @@ expect 2 "deleting only the root of a workspace blocks"    "printf '{\"workspace
                                                            "git rm -q package.json package-lock.json" '' "deletes"
 expect 2 "moving the manifest without its lockfile blocks" "$uv_base" "mkdir app; git mv pyproject.toml app/; git rm -q uv.lock" '' "deletes"
 expect 0 "moving the manifest with its lockfile runs"      "$uv_base" "mkdir app; git mv pyproject.toml uv.lock app/"
-expect 0 "an example that never had a lockfile may stay"   "$uv_base; mkdir -p examples/demo; printf '[project]\nname = \"d\"\n' > examples/demo/pyproject.toml" "git rm -q pyproject.toml uv.lock"
+expect 0 "another project with its own lockfile may stay"  "$uv_base; mkdir b; cp pyproject.toml uv.lock b/" "git rm -q pyproject.toml uv.lock"
+expect 2 "moving into an unlocked manifest blocks"         "$uv_base; mkdir app; printf '[project]\nname = \"b\"\n' > app/pyproject.toml" "git mv -f pyproject.toml app/; git rm -q uv.lock" '' "deletes"
+expect 2 "Pipfile to pyproject.toml without a lock blocks" "printf '[packages]\nrequests = \"*\"\n' > Pipfile; printf '{}\n' > Pipfile.lock" \
+                                                           "git rm -q Pipfile Pipfile.lock; printf '[project]\nname = \"a\"\ndependencies = [\"requests\"]\n' > pyproject.toml" '' "deletes"
+expect 2 "a member the hook cannot recognise blocks"       "printf '{}\n' > package.json; printf 'packages: [\"apps/*\"]\n' > pnpm-workspace.yaml; printf 'x\n' > pnpm-lock.yaml; mkdir -p apps/web; printf '{\"dependencies\":{\"a\":\"1\"}}\n' > apps/web/package.json" \
+                                                           "git rm -q package.json pnpm-workspace.yaml pnpm-lock.yaml" '' "deletes"
 expect 0 "switching npm to pnpm runs"                      "$npm_base" "$add_dep; git rm -q package-lock.json; printf 'x\n' > pnpm-lock.yaml"
 expect 2 "a composer repositories change blocks"           'printf "{\"require\":{}}\n" > composer.json; printf "{}\n" > composer.lock' \
                                                            'printf "{\"require\":{},\"repositories\":[{\"type\":\"vcs\",\"url\":\"x\"}]}\n" > composer.json'

@@ -61,11 +61,13 @@ sub check {
         BashCommand::git_out($where, 'diff', '--name-only', '-z', '--no-renames', $fork, $head);
     # A lockfile can be deleted without a change to the manifest beside it, so check that one too.
     my %check = %changed;
-    for my $path (keys %changed) {
+    my @deleted = split /\0/, BashCommand::git_out($where, 'diff', '--name-only', '-z',
+        '--no-renames', '--diff-filter=D', $fork, $head);
+    for my $path (@deleted) {
         for my $name (keys %MANIFESTS) {
             next unless grep { $_->[0] eq basename($path) } @{ $MANIFESTS{$name}{locks} };
             my $manifest = in_dir(dirname($path), $name);
-            $check{$manifest} = 1 if exists_at($where, $head, $manifest);
+            $check{$manifest} = 1 if needs_lock($where, $head, $manifest, $MANIFESTS{$name});
         }
     }
     for my $manifest (sort keys %check) {
@@ -98,6 +100,20 @@ sub block {
         "versions. Run $update, commit $path on this branch and push, then run gh pr create again.\n",
         $dirty ? "Your $path changes are not committed yet, so the PR would not include them.\n" : "";
     exit 2;
+}
+
+# True when a manifest exists, has something to lock and has no lockfile in a folder above. A
+# lockfile above usually serves it, in a workspace form that find_locks may not recognise.
+sub needs_lock {
+    my ($where, $rev, $manifest, $kind) = @_;
+    return 0 unless exists_at($where, $rev, $manifest);
+    return 0 if $kind->{read}->(show($where, $rev, $manifest), $kind) eq $kind->{read}->('', $kind);
+    my $dir = dirname($manifest);
+    while ($dir ne '.') {
+        $dir = dirname($dir);
+        return 0 if grep { exists_at($where, $rev, in_dir($dir, $_->[0])) } @{ $kind->{locks} };
+    }
+    return 1;
 }
 
 # True when the revision has a manifest of the same language without a lockfile beside it. Only a

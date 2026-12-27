@@ -2,8 +2,8 @@
 # Claude Code PreToolUse hook for the Bash tool. It backs up the rule "both commit the
 # lockfile": it blocks `gh pr create` when the branch changes the dependencies in a manifest,
 # such as package.json, pyproject.toml or Cargo.toml, but not the lockfile the repo already
-# commits for it. A manifest change that leaves the dependencies alone, such as a new script,
-# does not count. Exit 2 blocks the command and shows stderr to Claude.
+# commits for it, or deletes that lockfile. A manifest change that leaves the dependencies
+# alone, such as a new script, does not count. Exit 2 blocks the command and shows stderr to Claude.
 #
 # It is a backstop, not a gate: a repo without a lockfile, or a PR it cannot compare, runs.
 # When it cannot tell which repo the command runs in, it blocks, as the other hooks do.
@@ -59,7 +59,18 @@ sub check {
     # -z: git quotes a path with a quote, a backslash or a newline in it, even with quotePath off.
     my %changed = map { $_ => 1 } grep { length } split /\0/,
         BashCommand::git_out($where, 'diff', '--name-only', '-z', '--no-renames', $fork, $head);
-    for my $manifest (sort keys %changed) {
+    # A lockfile can be deleted without a change to the manifest beside it, so check that one too.
+    my %check = %changed;
+    my @deleted = split /\0/, BashCommand::git_out($where, 'diff', '--name-only', '-z',
+        '--no-renames', '--diff-filter=D', $fork, $head);
+    for my $path (@deleted) {
+        for my $name (keys %MANIFESTS) {
+            next unless grep { $_->[0] eq basename($path) } @{ $MANIFESTS{$name}{locks} };
+            my $manifest = in_dir(dirname($path), $name);
+            $check{$manifest} = 1 if needs_lock($where, $head, $manifest, $MANIFESTS{$name});
+        }
+    }
+    for my $manifest (sort keys %check) {
         my $kind = $MANIFESTS{ basename($manifest) } or next;
         my @locks = find_locks($where, $head, $manifest, $kind);
         if (!@locks) {
@@ -89,6 +100,24 @@ sub block {
         "versions. Run $update, commit $path on this branch and push, then run gh pr create again.\n",
         $dirty ? "Your $path changes are not committed yet, so the PR would not include them.\n" : "";
     exit 2;
+}
+
+# True when a manifest exists, has something to lock and has no lockfile in a folder above. A
+# lockfile above usually serves it, in a workspace form that find_locks may not recognise.
+sub needs_lock {
+    my ($where, $rev, $manifest, $kind) = @_;
+    return 0 unless exists_at($where, $rev, $manifest);
+    my $dir = dirname($manifest);
+    my $text = show($where, $rev, $manifest);
+    # The root of a workspace may list no dependencies itself, but its lockfile serves the members.
+    my $is_root = $text =~ /^\s*\[tool\.uv\.workspace\]/m
+        || basename($manifest) eq 'package.json' && exists_at($where, $rev, in_dir($dir, 'pnpm-workspace.yaml'));
+    return 0 if !$is_root && $kind->{read}->($text, $kind) eq $kind->{read}->('', $kind);
+    while ($dir ne '.') {
+        $dir = dirname($dir);
+        return 0 if grep { exists_at($where, $rev, in_dir($dir, $_->[0])) } @{ $kind->{locks} };
+    }
+    return 1;
 }
 
 # True when the revision has a manifest of the same language without a lockfile beside it. Only a

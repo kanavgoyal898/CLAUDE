@@ -76,6 +76,22 @@ expect 0 "an example outside the workspace runs"           "$npm_base; mkdir -p 
 expect 0 "a new manifest with no dependencies runs"        "$npm_base" "mkdir -p fx; printf '{\"name\":\"fx\"}\n' > fx/package.json"
 expect 0 "updating the other committed lockfile runs"      "$npm_base; printf 'x\n' > pnpm-lock.yaml" "$add_dep; printf 'y\n' > pnpm-lock.yaml"
 expect 2 "deleting the lockfile blocks"                    "$npm_base" "$add_dep; git rm -q package-lock.json" '' "deletes"
+expect 2 "deleting only the lockfile blocks"               "$uv_base" "git rm -q uv.lock" '' "deletes"
+expect 2 "deleting only a workspace's lockfile blocks"     "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
+                                                           "git rm -q package-lock.json" '' "deletes"
+expect 2 "deleting a pnpm workspace's lockfile blocks"     "printf '{\"private\":true}\n' > package.json; printf 'packages:\n  - \"apps/*\"\n' > pnpm-workspace.yaml; printf 'x\n' > pnpm-lock.yaml; mkdir -p apps/web; printf '{\"dependencies\":{\"a\":\"1\"}}\n' > apps/web/package.json" \
+                                                           "git rm -q pnpm-lock.yaml" '' "deletes"
+expect 2 "deleting a uv workspace's lockfile blocks"       "printf '[tool.uv.workspace]\nmembers = [\"a\"]\n' > pyproject.toml; printf 'x\n' > uv.lock; mkdir a; printf '[project]\nname = \"a\"\ndependencies = [\"httpx\"]\n' > a/pyproject.toml" \
+                                                           "git rm -q uv.lock" '' "deletes"
+expect 0 "deleting one of two lockfiles runs"              "$npm_base; printf 'x\n' > pnpm-lock.yaml" "git rm -q package-lock.json"
+expect 0 "deleting a member's stale lockfile runs"         "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json; printf 'x\n' > apps/web/yarn.lock" \
+                                                           "git rm -q apps/web/yarn.lock"
+expect 0 "a stale lockfile below a locked folder may go"   "printf '[workspace]\n\n[dependencies]\na = { path = \"a\" }\n' > Cargo.toml; printf 'x\n' > Cargo.lock; mkdir a; printf '[package]\nname = \"a\"\n' > a/Cargo.toml; printf 'x\n' > a/Cargo.lock" \
+                                                           "git rm -q a/Cargo.lock"
+expect 0 "a lockfile without dependencies may go"          "printf '{\"scripts\":{\"t\":\"x\"}}\n' > package.json; printf '{}\n' > package-lock.json" "git rm -q package-lock.json"
+expect 0 "a go.sum without requirements may go"            "printf 'module x\n\ngo 1.22\n' > go.mod; printf 'x\n' > go.sum" "git rm -q go.sum"
+expect 0 "deleting a lockfile without a manifest runs"     "$npm_base; mkdir old; printf '{}\n' > old/package-lock.json" "git rm -q old/package-lock.json"
+expect 0 "updating only the lockfile runs"                 "$uv_base" "printf '# v2\n' > uv.lock"
 expect 0 "deleting the manifest and its lockfile runs"     "$uv_base" "git rm -q pyproject.toml uv.lock"
 expect 2 "deleting a member and the shared lockfile blocks" "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
                                                            "git rm -q apps/web/package.json package-lock.json" '' "deletes"

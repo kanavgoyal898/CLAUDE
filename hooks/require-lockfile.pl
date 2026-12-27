@@ -65,11 +65,8 @@ sub check {
         if (!@locks) {
             # The lockfile the base commits is gone at the head: the branch deletes it.
             my @gone = grep { $changed{ $_->[0] } } find_locks($where, $fork, $manifest, $kind);
-            # Without a manifest there is nothing to lock. A workspace's lockfile also serves the
-            # manifest beside it, so that one must be gone too.
-            my @left = grep { exists_at($where, $head, $_) }
-                $manifest, map { in_dir(dirname($_->[0]), basename($manifest)) } @gone;
-            block($manifest, $gone[0], $base_ref, $where, 'deletes') if @gone && @left;
+            block($manifest, $gone[0], $base_ref, $where, 'deletes')
+                if @gone && still_needed($where, $fork, $head, $manifest, $kind, @gone);
             next;
         }
         next if grep { $changed{ $_->[0] } } @locks;
@@ -92,6 +89,21 @@ sub block {
         "versions. Run $update, commit $path on this branch and push, then run gh pr create again.\n",
         $dirty ? "Your $path changes are not committed yet, so the PR would not include them.\n" : "";
     exit 2;
+}
+
+# True when the head still has a manifest that the deleted lockfiles served, or a new or moved
+# one, without a lockfile. A project that drops its package manager has none.
+sub still_needed {
+    my ($where, $fork, $head, $manifest, $kind, @gone) = @_;
+    my %gone = map { $_->[0] => 1 } @gone;
+    my @left = grep { basename($_) eq basename($manifest) } split /\0/,
+        BashCommand::git_out($where, 'ls-tree', '-r', '-z', '--name-only', '--full-tree', $head);
+    for my $path (@left) {
+        next if find_locks($where, $head, $path, $kind);
+        return 1 if !exists_at($where, $fork, $path)
+            || grep { $gone{ $_->[0] } } find_locks($where, $fork, $path, $kind);
+    }
+    return 0;
 }
 
 # The lockfiles the repo commits for a manifest at a revision, each as [path, update command]:

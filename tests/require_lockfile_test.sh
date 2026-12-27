@@ -81,6 +81,11 @@ expect 2 "deleting a member and the shared lockfile blocks" "printf '{\"workspac
                                                            "git rm -q apps/web/package.json package-lock.json" '' "deletes"
 expect 0 "deleting a whole workspace runs"                 "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
                                                            "git rm -rq apps package.json package-lock.json"
+expect 2 "deleting only the root of a workspace blocks"    "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
+                                                           "git rm -q package.json package-lock.json" '' "deletes"
+expect 2 "moving the manifest without its lockfile blocks" "$uv_base" "mkdir app; git mv pyproject.toml app/; git rm -q uv.lock" '' "deletes"
+expect 0 "moving the manifest with its lockfile runs"      "$uv_base" "mkdir app; git mv pyproject.toml uv.lock app/"
+expect 0 "an example that never had a lockfile may stay"   "$uv_base; mkdir -p examples/demo; printf '[project]\nname = \"d\"\n' > examples/demo/pyproject.toml" "git rm -q pyproject.toml uv.lock"
 expect 0 "switching npm to pnpm runs"                      "$npm_base" "$add_dep; git rm -q package-lock.json; printf 'x\n' > pnpm-lock.yaml"
 expect 2 "a composer repositories change blocks"           'printf "{\"require\":{}}\n" > composer.json; printf "{}\n" > composer.lock' \
                                                            'printf "{\"require\":{},\"repositories\":[{\"type\":\"vcs\",\"url\":\"x\"}]}\n" > composer.json'

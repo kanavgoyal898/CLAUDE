@@ -65,7 +65,11 @@ sub check {
         if (!@locks) {
             # The lockfile the base commits is gone at the head: the branch deletes it.
             my @gone = grep { $changed{ $_->[0] } } find_locks($where, $fork, $manifest, $kind);
-            block($manifest, $gone[0], $base_ref, $where, 'deletes') if @gone;
+            # Without a manifest there is nothing to lock. A workspace's lockfile also serves the
+            # manifest beside it, so that one must be gone too.
+            my @left = grep { exists_at($where, $head, $_) }
+                $manifest, map { in_dir(dirname($_->[0]), basename($manifest)) } @gone;
+            block($manifest, $gone[0], $base_ref, $where, 'deletes') if @gone && @left;
             next;
         }
         next if grep { $changed{ $_->[0] } } @locks;

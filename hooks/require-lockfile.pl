@@ -107,8 +107,12 @@ sub block {
 sub needs_lock {
     my ($where, $rev, $manifest, $kind) = @_;
     return 0 unless exists_at($where, $rev, $manifest);
-    return 0 if $kind->{read}->(show($where, $rev, $manifest), $kind) eq $kind->{read}->('', $kind);
     my $dir = dirname($manifest);
+    my $text = show($where, $rev, $manifest);
+    # The root of a workspace may list no dependencies itself, but its lockfile serves the members.
+    my $is_root = $text =~ /^\s*\[tool\.uv\.workspace\]/m
+        || basename($manifest) eq 'package.json' && exists_at($where, $rev, in_dir($dir, 'pnpm-workspace.yaml'));
+    return 0 if !$is_root && $kind->{read}->($text, $kind) eq $kind->{read}->('', $kind);
     while ($dir ne '.') {
         $dir = dirname($dir);
         return 0 if grep { exists_at($where, $rev, in_dir($dir, $_->[0])) } @{ $kind->{locks} };

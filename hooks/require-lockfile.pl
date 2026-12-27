@@ -65,7 +65,8 @@ sub check {
         if (!@locks) {
             # The lockfile the base commits is gone at the head: the branch deletes it.
             my @gone = grep { $changed{ $_->[0] } } find_locks($where, $fork, $manifest, $kind);
-            block($manifest, $gone[0], $base_ref, $where, 'deletes') if @gone;
+            block($manifest, $gone[0], $base_ref, $where, 'deletes')
+                if @gone && has_unlocked($where, $head, $manifest);
             next;
         }
         next if grep { $changed{ $_->[0] } } @locks;
@@ -88,6 +89,23 @@ sub block {
         "versions. Run $update, commit $path on this branch and push, then run gh pr create again.\n",
         $dirty ? "Your $path changes are not committed yet, so the PR would not include them.\n" : "";
     exit 2;
+}
+
+# True when the revision has a manifest of the same language without a lockfile beside it. Only a
+# project that has none left may delete its lockfile. This does not work out which manifests the
+# lockfile served: a wrong guess would let a project lose its lockfile unnoticed.
+sub has_unlocked {
+    my ($where, $rev, $manifest) = @_;
+    my $python = qr/^(?:pyproject\.toml|Pipfile)$/;
+    my $name = basename($manifest);
+    my $same = $name =~ $python ? $python : qr/^\Q$name\E$/;
+    my %files = map { $_ => 1 } split /\0/,
+        BashCommand::git_out($where, 'ls-tree', '-r', '-z', '--name-only', '--full-tree', $rev);
+    for my $path (grep { basename($_) =~ $same } keys %files) {
+        my $locks = $MANIFESTS{ basename($path) }{locks};
+        return 1 unless grep { $files{ in_dir(dirname($path), $_->[0]) } } @$locks;
+    }
+    return 0;
 }
 
 # The lockfiles the repo commits for a manifest at a revision, each as [path, update command]:

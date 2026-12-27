@@ -76,6 +76,21 @@ expect 0 "an example outside the workspace runs"           "$npm_base; mkdir -p 
 expect 0 "a new manifest with no dependencies runs"        "$npm_base" "mkdir -p fx; printf '{\"name\":\"fx\"}\n' > fx/package.json"
 expect 0 "updating the other committed lockfile runs"      "$npm_base; printf 'x\n' > pnpm-lock.yaml" "$add_dep; printf 'y\n' > pnpm-lock.yaml"
 expect 2 "deleting the lockfile blocks"                    "$npm_base" "$add_dep; git rm -q package-lock.json" '' "deletes"
+expect 0 "deleting the manifest and its lockfile runs"     "$uv_base" "git rm -q pyproject.toml uv.lock"
+expect 2 "deleting a member and the shared lockfile blocks" "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
+                                                           "git rm -q apps/web/package.json package-lock.json" '' "deletes"
+expect 0 "deleting a whole workspace runs"                 "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
+                                                           "git rm -rq apps package.json package-lock.json"
+expect 2 "deleting only the root of a workspace blocks"    "printf '{\"workspaces\":[\"apps/*\"]}\n' > package.json; printf '{}\n' > package-lock.json; mkdir -p apps/web; printf '{\"dependencies\":{}}\n' > apps/web/package.json" \
+                                                           "git rm -q package.json package-lock.json" '' "deletes"
+expect 2 "moving the manifest without its lockfile blocks" "$uv_base" "mkdir app; git mv pyproject.toml app/; git rm -q uv.lock" '' "deletes"
+expect 0 "moving the manifest with its lockfile runs"      "$uv_base" "mkdir app; git mv pyproject.toml uv.lock app/"
+expect 0 "another project with its own lockfile may stay"  "$uv_base; mkdir b; cp pyproject.toml uv.lock b/" "git rm -q pyproject.toml uv.lock"
+expect 2 "moving into an unlocked manifest blocks"         "$uv_base; mkdir app; printf '[project]\nname = \"b\"\n' > app/pyproject.toml" "git mv -f pyproject.toml app/; git rm -q uv.lock" '' "deletes"
+expect 2 "Pipfile to pyproject.toml without a lock blocks" "printf '[packages]\nrequests = \"*\"\n' > Pipfile; printf '{}\n' > Pipfile.lock" \
+                                                           "git rm -q Pipfile Pipfile.lock; printf '[project]\nname = \"a\"\ndependencies = [\"requests\"]\n' > pyproject.toml" '' "deletes"
+expect 2 "a member the hook cannot recognise blocks"       "printf '{}\n' > package.json; printf 'packages: [\"apps/*\"]\n' > pnpm-workspace.yaml; printf 'x\n' > pnpm-lock.yaml; mkdir -p apps/web; printf '{\"dependencies\":{\"a\":\"1\"}}\n' > apps/web/package.json" \
+                                                           "git rm -q package.json pnpm-workspace.yaml pnpm-lock.yaml" '' "deletes"
 expect 0 "switching npm to pnpm runs"                      "$npm_base" "$add_dep; git rm -q package-lock.json; printf 'x\n' > pnpm-lock.yaml"
 expect 2 "a composer repositories change blocks"           'printf "{\"require\":{}}\n" > composer.json; printf "{}\n" > composer.lock' \
                                                            'printf "{\"require\":{},\"repositories\":[{\"type\":\"vcs\",\"url\":\"x\"}]}\n" > composer.json'
